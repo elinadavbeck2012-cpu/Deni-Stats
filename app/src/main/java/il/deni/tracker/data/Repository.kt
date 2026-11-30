@@ -29,6 +29,7 @@ class Repository(
         const val KEY_SCHEDULE = "schedule"
         const val KEY_AVERAGES = "averages"
         const val KEY_STANDINGS = "standings"
+        const val KEY_STYLE = "message_style"
         fun gameKey(id: String) = "game:$id"
         fun messageKey(id: String) = "message:$id"
     }
@@ -216,6 +217,12 @@ class Repository(
         return Highs(max(prior), seasonPrior.takeIf { it.isNotEmpty() }?.let(::max), n)
     }
 
+    // ---- message style (settings) ------------------------------------------------------------------
+
+    fun styleFlow(): Flow<MessageStyle> = flow<MessageStyle>(KEY_STYLE).map { it?.value ?: MessageStyle.CLASSIC }
+    suspend fun currentStyle(): MessageStyle = read<MessageStyle>(KEY_STYLE)?.value ?: MessageStyle.CLASSIC
+    suspend fun saveStyle(style: MessageStyle) = put(KEY_STYLE, style)
+
     // ---- message ----------------------------------------------------------------------------------
 
     /** His team's W-L after [game], computed from results so it never lags the provider's record field. */
@@ -244,7 +251,8 @@ class Repository(
         }
     }
 
-    suspend fun messageFor(detail: GameDetail): String {
+    /** [style] = null uses the style chosen in settings. */
+    suspend fun messageFor(detail: GameDetail, style: MessageStyle? = null): String {
         val me = cachedIdentity()
         val schedule = cachedSchedule()
         val game = detail.summary
@@ -260,6 +268,7 @@ class Repository(
             teamHe = TeamNames.he(mine.team), opponentHe = TeamNames.he(opp.team),
             teamScore = mine.score ?: 0, opponentScore = opp.score ?: 0,
             teamWins = rec?.first, teamLosses = rec?.second, line = line, highs = highs,
+            style = style ?: currentStyle(),
         )
     }
 }

@@ -105,6 +105,7 @@ private class ServiceHost(private val c: il.deni.tracker.AppContainer, private v
         runCatching { repo.refreshCareer() }
         val d2 = runCatching { repo.refreshGame(gameId) }.getOrDefault(d)
         repo.putText(il.deni.tracker.data.Repository.messageKey(gameId), repo.messageFor(d2))
+        repo.putText("messagebase:$gameId", repo.messageFor(d2, il.deni.tracker.domain.MessageStyle.CLASSIC))
         if (!repo.flag("notified:end:$gameId")) {
             repo.setFlag("notified:end:$gameId")
             c.notifier.gameEnded(gameId)

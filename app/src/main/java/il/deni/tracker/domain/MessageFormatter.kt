@@ -25,40 +25,72 @@ object MessageFormatter {
         teamLosses: Int?,
         line: PlayerLine?,
         highs: Highs? = null,
+        style: MessageStyle = MessageStyle.CLASSIC,
     ): String {
-        val out = StringBuilder()
-        out.append(teamHe).append(" - ").append(opponentHe).append('\n')
-        out.append(teamScore).append(RLM).append('-').append(RLM).append(opponentScore).append('\n')
+        val out = ArrayList<String>()
+        out += "$teamHe - $opponentHe"
+        out += "$teamScore$RLM-$RLM$opponentScore"
 
         if (line == null || !line.played) {
-            out.append("*דני לא שיחק הלילה*")
-            return out.toString()
+            out += style.headerWrap.apply(style.dnpText)
+            return out.joinToString("\n")
         }
 
-        out.append("*דני במשחק היום🇮🇱🔥:*").append('\n')
-        out.append('\n')
+        val h = if (style.showMarks) highs else null
+        if (style.frameTop.isNotEmpty()) out += style.frameTop
+        out += style.headerWrap.apply(style.headerText)
+        out += ""
 
-        val lines = ArrayList<String>()
-        lines += stat(line.minutes, "דקה", "דקות")
-        lines += stat(line.pts, "נקודה", "נקודות", highs?.let { mark(line.pts, it, StatMaxes::pts) } ?: "")
-        counting(lines, line.reb, "ריבאונד", "ריבאונדים", highs, StatMaxes::reb)
-        counting(lines, line.ast, "אסיסט", "אסיסטים", highs, StatMaxes::ast)
-        counting(lines, line.stl, "חטיפה", "חטיפות", highs, StatMaxes::stl)
-        counting(lines, line.blk, "חסימה", "חסימות", highs, StatMaxes::blk)
-        shooting(lines, line.fgm, line.fga, "מהשדה")
-        shooting(lines, line.tpm, line.tpa, "מהשלוש")
-        shooting(lines, line.ftm, line.fta, "מהקו")
-        counting(lines, line.tov, "איבוד", "איבודים", null, null)
+        val items = ArrayList<Pair<StatKey, String>>()
+        items += StatKey.MIN to stat(line.minutes, "דקה", "דקות")
+        items += StatKey.PTS to stat(line.pts, "נקודה", "נקודות", h?.let { mark(line.pts, it, StatMaxes::pts) } ?: "")
+        counting(items, StatKey.REB, line.reb, "ריבאונד", "ריבאונדים", h, StatMaxes::reb)
+        counting(items, StatKey.AST, line.ast, "אסיסט", "אסיסטים", h, StatMaxes::ast)
+        counting(items, StatKey.STL, line.stl, "חטיפה", "חטיפות", h, StatMaxes::stl)
+        counting(items, StatKey.BLK, line.blk, "חסימה", "חסימות", h, StatMaxes::blk)
+        shooting(items, StatKey.FG, line.fgm, line.fga, "מהשדה")
+        shooting(items, StatKey.TPT, line.tpm, line.tpa, "מהשלוש")
+        shooting(items, StatKey.FT, line.ftm, line.fta, "מהקו")
+        counting(items, StatKey.TOV, line.tov, "איבוד", "איבודים", null, null)
         line.plusMinus?.takeIf { it != 0 }?.let {
-            lines += if (it > 0) "פלוס/מינוס $it+" else "פלוס/מינוס ${-it}-"
+            items += StatKey.PM to (if (it > 0) "פלוס/מינוס $it+" else "פלוס/מינוס ${-it}-")
         }
-        if (teamWins != null && teamLosses != null) {
+        if (style.showRecord && teamWins != null && teamLosses != null) {
             // numbers are swapped on purpose: in WhatsApp's RTL layout this displays as wins-losses
-            lines += "מאזן ${teamHe}: $teamLosses$RLM-$RLM$teamWins"
+            items += StatKey.REC to "מאזן ${teamHe}: $teamLosses$RLM-$RLM$teamWins"
         }
 
-        out.append(lines.joinToString("\n") { " _${it}_" })
-        return out.toString()
+        fun decorated(key: StatKey, text: String): String = when (style.icons) {
+            IconMode.NONE -> text
+            IconMode.BULLET -> "• $text"
+            IconMode.EMOJI -> {
+                val icon = if (key == StatKey.PM && text.endsWith("-")) "📉" else key.emoji
+                "$icon $text"
+            }
+        }
+
+        when (style.layout) {
+            Layout.LIST -> items.forEach { (k, t) -> out += style.linePrefix + style.lineWrap.apply(decorated(k, t)) }
+            Layout.COMPACT -> {
+                val groups = listOf(
+                    listOf(StatKey.MIN, StatKey.PTS, StatKey.REB, StatKey.AST, StatKey.STL, StatKey.BLK),
+                    listOf(StatKey.FG, StatKey.TPT, StatKey.FT),
+                    listOf(StatKey.TOV, StatKey.PM),
+                    listOf(StatKey.REC),
+                )
+                for (g in groups) {
+                    val parts = items.filter { it.first in g }.map { (k, t) -> if (style.icons == IconMode.EMOJI) decorated(k, t) else t }
+                    if (parts.isNotEmpty()) out += style.linePrefix + style.lineWrap.apply(parts.joinToString(" · "))
+                }
+            }
+            Layout.MONO -> {
+                out += "```"
+                items.forEach { (k, t) -> out += decorated(k, t) }
+                out += "```"
+            }
+        }
+        if (style.frameBottom.isNotEmpty()) out += style.frameBottom
+        return out.joinToString("\n")
     }
 
     private fun stat(n: Int, singular: String, plural: String, suffix: String = ""): String =
@@ -66,17 +98,17 @@ object MessageFormatter {
         "${if (n == 1) singular else "$n $plural"}$suffix"
 
     private fun counting(
-        lines: MutableList<String>, n: Int, singular: String, plural: String,
+        items: MutableList<Pair<StatKey, String>>, key: StatKey, n: Int, singular: String, plural: String,
         highs: Highs?, sel: ((StatMaxes) -> Int)?,
     ) {
         if (n == 0) return
         val suffix = if (highs != null && sel != null) mark(n, highs, sel) else ""
-        lines += stat(n, singular, plural, suffix)
+        items += key to stat(n, singular, plural, suffix)
     }
 
-    private fun shooting(lines: MutableList<String>, made: Int, att: Int, label: String) {
+    private fun shooting(items: MutableList<Pair<StatKey, String>>, key: StatKey, made: Int, att: Int, label: String) {
         if (att <= 0) return
-        lines += "$made/$att $label - ${percent(made, att)}%"
+        items += key to "$made/$att $label - ${percent(made, att)}%"
     }
 
     /** One decimal, half-up, ".0" dropped. Integer math so 12.5 / 6.25 style edge cases are exact. */

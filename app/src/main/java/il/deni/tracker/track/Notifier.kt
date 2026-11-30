@@ -89,7 +89,10 @@ class Notifier(private val ctx: Context) {
     fun gamePostponed(gameId: String, teamHe: String, opponentHe: String) =
         post(gameId.hashCode() + 4, event(gameId, "המשחק נדחה: $teamHe נגד $opponentHe"))
 
-    private fun event(gameId: String, text: String): Notification =
+    /** Settings -> "send test notification": proves notifications work on this phone. */
+    fun test() = post(777, event(null, "זו התראת בדיקה. אם אתה רואה אותה, ההתראות עובדות ✅"))
+
+    private fun event(gameId: String?, text: String): Notification =
         NotificationCompat.Builder(ctx, CH_EVENTS)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle("דני אבדיה").setContentText(text)

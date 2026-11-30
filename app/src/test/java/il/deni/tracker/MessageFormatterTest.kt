@@ -1,7 +1,7 @@
 package il.deni.tracker
 
 import il.deni.tracker.domain.*
-import org.junit.Assert.assertEquals
+import org.junit.Assert.*
 import org.junit.Test
 
 class MessageFormatterTest {
@@ -189,5 +189,64 @@ class MessageFormatterTest {
     @Test
     fun recordLineOmittedIfUnknown() {
         assertEquals(false, msg(deni(), w = null, l = null).contains("מאזן"))
+    }
+}
+
+class MessageStyleTest {
+    private val R = "‏"
+    private val line = PlayerLine(espnId = "1", name = "Deni Avdija", teamCode = "POR", minutes = 37, pts = 26, reb = 7, ast = 7, stl = 2, blk = 1,
+        fgm = 9, fga = 21, tpm = 0, tpa = 6, ftm = 8, fta = 9, tov = 5, plusMinus = -4)
+    private fun msg(style: MessageStyle, l: PlayerLine? = line, highs: Highs? = null) =
+        MessageFormatter.format("פורטלנד", "גולדן סטייט", 116, 94, 12, 8, l, highs, style)
+
+    @Test fun classicIsTheDefaultAndUnchanged() {
+        assertEquals(MessageFormatter.format("פורטלנד", "גולדן סטייט", 116, 94, 12, 8, line), msg(MessageStyle.CLASSIC))
+        assertEquals("classic", MessageStyles.all.first().id)
+        assertEquals(MessageStyle.CLASSIC, MessageStyles.all.first().style)
+    }
+
+    @Test fun everyPresetKeepsNumbersRulesAndRlm() {
+        assertTrue(MessageStyles.all.size >= 12)
+        assertEquals(MessageStyles.all.size, MessageStyles.all.map { it.id }.toSet().size)
+        for (p in MessageStyles.all) {
+            val m = msg(p.style)
+            assertTrue("${p.id} score", m.contains("116$R-${R}94"))
+            assertTrue("${p.id} team line", m.startsWith("פורטלנד - גולדן סטייט\n"))
+            assertTrue("${p.id} 26", m.contains("26 נקודות"))
+            assertTrue("${p.id} 9/21", m.contains("9/21 מהשדה - 42.9%"))
+            assertTrue("${p.id} record flipped", m.contains("מאזן פורטלנד: 8$R-${R}12"))
+            assertTrue("${p.id} pm", m.contains("פלוס/מינוס 4-"))
+            assertTrue("${p.id} singular", m.contains("חסימה") && !m.contains("1 חסימה"))
+            val dnp = msg(p.style, null)
+            assertTrue("${p.id} dnp", dnp.startsWith("פורטלנד - גולדן סטייט\n116$R-${R}94\n") && !dnp.contains("נקודות"))
+        }
+    }
+
+    @Test fun compactGroupsStatsIntoFewLines() {
+        val lines = msg(MessageStyles.byId("compact")!!.style).split("\n")
+        assertEquals(" _37 דקות · 26 נקודות · 7 ריבאונדים · 7 אסיסטים · 2 חטיפות · חסימה_", lines[4])
+        assertEquals(" _9/21 מהשדה - 42.9% · 0/6 מהשלוש - 0% · 8/9 מהקו - 88.9%_", lines[5])
+        assertEquals(8, lines.size)
+    }
+
+    @Test fun monoUsesCodeFence() {
+        val m = msg(MessageStyles.byId("mono")!!.style)
+        assertTrue(m.contains("\n```\n37 דקות\n26 נקודות"))
+        assertTrue(m.endsWith("\n```"))
+    }
+
+    @Test fun emojiAndMarksToggle() {
+        val e = msg(MessageStyles.byId("emoji")!!.style)
+        assertTrue(e.contains(" _🏀 26 נקודות_")); assertTrue(e.contains(" _📉 פלוס/מינוס 4-_"))
+        val highs = Highs(StatMaxes(43, 20, 14, 4, 4), StatMaxes(25, 9, 9, 3, 2), 19)
+        assertTrue(msg(MessageStyle.CLASSIC, highs = highs).contains("26 נקודות (שיא עונתי)"))
+        assertFalse(msg(MessageStyle.CLASSIC.copy(showMarks = false), highs = highs).contains("שיא"))
+        assertFalse(msg(MessageStyle.CLASSIC.copy(showRecord = false)).contains("מאזן"))
+    }
+
+    @Test fun customHeaderAndFrames() {
+        val m = msg(MessageStyle.CLASSIC.copy(headerText = "דני!", frameTop = "====", frameBottom = "----"))
+        val l = m.split("\n")
+        assertEquals("====", l[2]); assertEquals("*דני!*", l[3]); assertEquals("----", l.last())
     }
 }

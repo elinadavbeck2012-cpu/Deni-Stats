@@ -56,11 +56,13 @@ class RecheckReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 withTimeout(9_000) {
-                    val old = c.repo.text(Repository.messageKey(id))
+                    // compare in the classic style so changing the message design never looks like a stat correction
+                    val oldBase = c.repo.text("messagebase:$id")
                     val d = c.repo.refreshGame(id)
-                    val fresh = c.repo.messageFor(d)
-                    if (old != null && old != fresh) {
-                        c.repo.putText(Repository.messageKey(id), fresh)
+                    val freshBase = c.repo.messageFor(d, il.deni.tracker.domain.MessageStyle.CLASSIC)
+                    if (oldBase != null && oldBase != freshBase) {
+                        c.repo.putText("messagebase:$id", freshBase)
+                        c.repo.putText(Repository.messageKey(id), c.repo.messageFor(d))
                         c.notifier.messageUpdated(id)
                     }
                 }

@@ -1,11 +1,16 @@
 package il.deni.tracker.ui
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,13 +32,43 @@ fun pct(made: Int, att: Int) = if (att <= 0) "—" else MessageFormatter.percent
 
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, sub: String? = null) {
+    // whole numbers count up from 0 when the tile appears / changes
+    val n = value.toIntOrNull()
+    var target by remember { mutableIntStateOf(0) }
+    LaunchedEffect(n) { if (n != null) target = n }
+    val shown by animateIntAsState(target, tween(700, easing = FastOutSlowInEasing), label = "count")
     Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(10.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (n != null) shown.toString() else value, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text(label, style = MaterialTheme.typography.labelMedium)
             if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Pulsing red "live" badge. */
+@Composable
+fun LiveBadge() {
+    val t = rememberInfiniteTransition(label = "live")
+    val a by t.animateFloat(1f, 0.25f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "alpha")
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFD32F2F)).padding(horizontal = 10.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).alpha(a).clip(CircleShape).background(Color.White))
+        Spacer(Modifier.width(6.dp))
+        Text("חי", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+    }
+}
+
+/** Score that rolls up when it changes. */
+@Composable
+fun AnimatedScore(score: Int, fontSize: androidx.compose.ui.unit.TextUnit = 44.sp) {
+    AnimatedContent(
+        targetState = score,
+        transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
+        label = "score",
+    ) { v -> Text(v.toString(), fontSize = fontSize, fontWeight = FontWeight.ExtraBold) }
 }
 
 /** tiles = (label, value, sub) */
@@ -73,15 +108,21 @@ fun DeniStatsCard(p: PlayerLine) {
 
 @Composable
 fun OnCourtBanner(p: PlayerLine?, method: OnCourtMethod) {
-    val (text, color) = when {
-        p == null || p.dnp -> "לא במשחק" to BenchGrey
-        p.ejected -> "הורחק" to EjectedRed
-        p.onCourt == true -> "על המגרש" to OnCourtGreen
-        p.onCourt == false -> "על הספסל" to BenchGrey
-        else -> "סטטוס לא ידוע" to BenchGrey
+    val (text, target, emoji) = when {
+        p == null || p.dnp -> Triple("לא במשחק", BenchGrey, "💤")
+        p.ejected -> Triple("הורחק", EjectedRed, "🟥")
+        p.onCourt == true -> Triple("על המגרש", OnCourtGreen, "🏀")
+        p.onCourt == false -> Triple("על הספסל", BenchGrey, "🪑")
+        else -> Triple("סטטוס לא ידוע", BenchGrey, "❔")
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(color).padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+    val color by animateColorAsState(target, tween(500), label = "banner")
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val scale by pulse.animateFloat(1f, if (p?.onCourt == true) 1.04f else 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "scale")
+    Column(
+        Modifier.fillMaxWidth().scale(scale).clip(RoundedCornerShape(16.dp)).background(color).padding(vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("$emoji $text", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
         val how = when (method) {
             OnCourtMethod.NBA_FLAG -> "מקור: דגל on-court של NBA.com"
             OnCourtMethod.ESPN_PBP_DERIVED -> "מקור: חישוב מהחלפות (play-by-play)"
@@ -119,18 +160,24 @@ fun statusLine(g: GameSummary): String = when (g.status) {
 fun Scoreboard(g: GameSummary, myCode: String) {
     val mine = g.side(myCode) ?: g.home
     val opp = g.opponentOf(mine.team.code) ?: g.away
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            StageChip(g.stage, g.stageNote)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TeamScore(mine, Modifier.weight(1f), g.status != GameStatus.SCHEDULED)
-                Text(if (g.home.team.code == mine.team.code) "בית" else "חוץ", style = MaterialTheme.typography.labelMedium)
-                TeamScore(opp, Modifier.weight(1f), g.status != GameStatus.SCHEDULED)
+    val brush = Brush.horizontalGradient(listOf(Color(0xFF8E0B21), Color(0xFFC8102E), Color(0xFFE5483B)))
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(brush)) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (g.status == GameStatus.LIVE) LiveBadge()
+                    if (g.stage != Stage.REGULAR) Text(Hebrew.stageLabel(g.stage, g.stageNote), style = MaterialTheme.typography.labelMedium)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TeamScore(mine, Modifier.weight(1f), g.status != GameStatus.SCHEDULED)
+                    Text(if (g.home.team.code == mine.team.code) "🏠" else "✈️", fontSize = 22.sp)
+                    TeamScore(opp, Modifier.weight(1f), g.status != GameStatus.SCHEDULED)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(statusLine(g), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                if (g.status != GameStatus.SCHEDULED) Text("${Time.day(g.startUtcMs)} · ${Time.hour(g.startUtcMs)}", style = MaterialTheme.typography.labelMedium)
             }
-            Spacer(Modifier.height(6.dp))
-            Text(statusLine(g), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            if (g.status != GameStatus.SCHEDULED) Text("${Time.day(g.startUtcMs)} · ${Time.hour(g.startUtcMs)}", style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -139,7 +186,7 @@ fun Scoreboard(g: GameSummary, myCode: String) {
 private fun TeamScore(s: Side, modifier: Modifier, showScore: Boolean) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(TeamNames.he(s.team), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        if (showScore) Text((s.score ?: 0).toString(), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
+        if (showScore) AnimatedScore(s.score ?: 0)
         s.record?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
     }
 }

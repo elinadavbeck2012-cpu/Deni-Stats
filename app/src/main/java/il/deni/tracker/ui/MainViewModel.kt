@@ -25,6 +25,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val standings = repo.standingsFlow().state(null)
     val career: StateFlow<List<CareerGameEntity>> = repo.careerFlow().state(emptyList())
 
+    // synchronous source of truth for the settings screen (text fields must not lag behind the DB)
+    private val _style = MutableStateFlow(MessageStyle.CLASSIC)
+    val style: StateFlow<MessageStyle> = _style
+    private var styleEdited = false
+    init { viewModelScope.launch { val saved = repo.currentStyle(); if (!styleEdited) _style.value = saved } }
+    fun saveStyle(s: MessageStyle) {
+        styleEdited = true
+        _style.value = s
+        viewModelScope.launch { repo.saveStyle(s) }
+    }
+    fun testNotification() = c.notifier.test()
+
     val refreshing = MutableStateFlow(false)
     /** non-null while the last refresh failed (offline etc.): the UI shows cached data + "last updated". */
     val offlineError = MutableStateFlow<String?>(null)

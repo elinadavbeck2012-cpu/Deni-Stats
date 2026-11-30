@@ -9,7 +9,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -67,38 +78,54 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
         Tab("schedule", "משחקים", Icons.Filled.CalendarMonth),
         Tab("averages", "ממוצעים", Icons.Filled.BarChart),
         Tab("standings", "טבלה", Icons.Filled.EmojiEvents),
+        Tab("settings", "הגדרות", Icons.Filled.Settings),
     )
     LaunchedEffect(pendingGame.value) {
         pendingGame.value?.let { nav.navigate("game/$it") { launchSingleTop = true }; pendingGame.value = null }
     }
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                tabs.forEach { t ->
-                    NavigationBarItem(
-                        selected = current == t.route,
-                        onClick = {
-                            nav.navigate(t.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true; restoreState = true
-                            }
-                        },
-                        icon = { Icon(t.icon, contentDescription = t.label) },
-                        label = { Text(t.label) },
-                    )
+    Scaffold(contentWindowInsets = WindowInsets.statusBars) { pad ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
+                composable("home") { HomeScreen(vm) { nav.navigate("game/$it") } }
+                composable("schedule") { ScheduleScreen(vm) { nav.navigate("game/$it") } }
+                composable("averages") { AveragesScreen(vm) }
+                composable("standings") { StandingsScreen(vm) }
+                composable("settings") { SettingsScreen(vm) }
+                composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                    GameScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
                 }
             }
-        },
-    ) { pad ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
-            composable("home") { HomeScreen(vm) { nav.navigate("game/$it") } }
-            composable("schedule") { ScheduleScreen(vm) { nav.navigate("game/$it") } }
-            composable("averages") { AveragesScreen(vm) }
-            composable("standings") { StandingsScreen(vm) }
-            composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
-                GameScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
+            FloatingNavBar(
+                tabs.map { Triple(it.route, it.label, it.icon) }, current,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            ) { route ->
+                nav.navigate(route) {
+                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true; restoreState = true
+                }
+            }
+        }
+    }
+}
+
+/** Floating, rounded, elevated bottom bar that hovers above the content. */
+@Composable
+private fun FloatingNavBar(tabs: List<Triple<String, String, ImageVector>>, current: String?, modifier: Modifier, onClick: (String) -> Unit) {
+    Surface(modifier, shape = RoundedCornerShape(32.dp), tonalElevation = 8.dp, shadowElevation = 16.dp, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { (route, label, icon) ->
+                val selected = current == route
+                val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, label = "tabbg")
+                val fg by animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, label = "tabfg")
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(bg).clickable { onClick(route) }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, contentDescription = label, tint = fg)
+                    AnimatedVisibility(selected) { Text(label, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                }
             }
         }
     }
