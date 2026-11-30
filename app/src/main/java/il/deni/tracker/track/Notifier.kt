@@ -81,10 +81,10 @@ class Notifier(private val ctx: Context) {
         post(gameId.hashCode() + 1, event(gameId, "המשחק התחיל: $teamHe נגד $opponentHe"))
 
     fun gameEnded(gameId: String) =
-        post(gameId.hashCode() + 2, event(gameId, "המשחק נגמר, ההודעה מוכנה"))
+        post(gameId.hashCode() + 2, event(gameId, "המשחק נגמר, ההודעה מוכנה", withShare = true))
 
     fun messageUpdated(gameId: String) =
-        post(gameId.hashCode() + 3, event(gameId, "הסטטיסטיקה תוקנה, ההודעה עודכנה"))
+        post(gameId.hashCode() + 3, event(gameId, "הסטטיסטיקה תוקנה, ההודעה עודכנה", withShare = true))
 
     fun gamePostponed(gameId: String, teamHe: String, opponentHe: String) =
         post(gameId.hashCode() + 4, event(gameId, "המשחק נדחה: $teamHe נגד $opponentHe"))
@@ -92,11 +92,18 @@ class Notifier(private val ctx: Context) {
     /** Settings -> "send test notification": proves notifications work on this phone. */
     fun test() = post(777, event(null, "זו התראת בדיקה. אם אתה רואה אותה, ההתראות עובדות ✅"))
 
-    private fun event(gameId: String?, text: String): Notification =
+    private fun shareAction(gameId: String): PendingIntent {
+        val i = Intent(ctx, ShareActivity::class.java).putExtra(ShareActivity.EXTRA_GAME_ID, gameId)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        return PendingIntent.getActivity(ctx, gameId.hashCode() + 7, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun event(gameId: String?, text: String, withShare: Boolean = false): Notification =
         NotificationCompat.Builder(ctx, CH_EVENTS)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle("דני אבדיה").setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
             .setContentIntent(openGame(gameId))
+            .apply { if (withShare && gameId != null) addAction(0, "שלח לערוץ", shareAction(gameId)) }
             .build()
 }

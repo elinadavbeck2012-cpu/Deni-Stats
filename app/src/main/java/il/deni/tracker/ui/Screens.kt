@@ -265,6 +265,11 @@ private fun MessageCard(vm: MainViewModel, detail: GameDetail) {
                 Spacer(Modifier.width(8.dp))
                 Text("העתק")
             }
+            OutlinedButton(
+                enabled = message != null,
+                onClick = { il.deni.tracker.track.WhatsAppShare.send(ctx, message!!) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("שלח לערוץ 💬") }
         }
     }
 }
