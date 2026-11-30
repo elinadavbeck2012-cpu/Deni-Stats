@@ -1,0 +1,6 @@
+{"game":{"gameId":"0022600300","gameStatus":2,"period":3,"gameClock":"PT05M30.00S",
+"homeTeam":{"teamTricode":"POR","score":71,"players":[
+{"personId":1630166,"name":"Deni Avdija","starter":"1","oncourt":"1","played":"1","status":"ACTIVE","statistics":{"minutes":"PT24M10.00S","points":18,"reboundsTotal":6,"reboundsOffensive":2,"reboundsDefensive":4,"assists":5,"steals":1,"blocks":0,"turnovers":2,"foulsPersonal":2,"fieldGoalsMade":6,"fieldGoalsAttempted":12,"threePointersMade":2,"threePointersAttempted":5,"freeThrowsMade":4,"freeThrowsAttempted":4,"plusMinusPoints":9}},
+{"personId":1,"name":"Bench Guy","starter":"0","oncourt":"0","played":"1","status":"ACTIVE","statistics":{"minutes":"PT08M00.00S","points":2,"reboundsTotal":1,"assists":0,"steals":0,"blocks":0,"turnovers":0,"foulsPersonal":1,"fieldGoalsMade":1,"fieldGoalsAttempted":2,"threePointersMade":0,"threePointersAttempted":0,"freeThrowsMade":0,"freeThrowsAttempted":0,"plusMinusPoints":-3}},
+{"personId":2,"name":"Never Played","starter":"0","oncourt":"0","played":"0","status":"INACTIVE","notPlayingReason":"INACTIVE_INJURY","statistics":{"minutes":"","points":0}}]},
+"awayTeam":{"teamTricode":"GSW","score":66,"players":[]}}}
