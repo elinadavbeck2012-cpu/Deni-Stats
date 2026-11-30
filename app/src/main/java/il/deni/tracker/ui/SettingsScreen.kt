@@ -71,6 +71,7 @@ fun SettingsScreen(vm: MainViewModel) {
             ChoiceRow("סמלים", IconMode.entries, style.icons, { it.label }) { m -> custom { it.copy(icons = m) } }
             ChoiceRow("פריסה", Layout.entries, style.layout, { it.label }) { l -> custom { it.copy(layout = l) } }
             SwitchRow("הצג מאזן קבוצה", style.showRecord) { v -> custom { it.copy(showRecord = v) } }
+            SwitchRow("ציין דאבל דאבל / טריפל דאבל", style.showDoubles) { v -> custom { it.copy(showDoubles = v) } }
             SwitchRow("הצג שיאים (שיא קריירה / שיא עונתי)", style.showMarks) { v -> custom { it.copy(showMarks = v) } }
             OutlinedTextField(style.headerText, { v -> custom { it.copy(headerText = v) } }, label = { Text("טקסט הכותרת") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
             OutlinedTextField(style.dnpText, { v -> custom { it.copy(dnpText = v) } }, label = { Text("טקסט כשדני לא שיחק") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)

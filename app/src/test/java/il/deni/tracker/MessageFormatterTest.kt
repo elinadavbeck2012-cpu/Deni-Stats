@@ -49,8 +49,11 @@ class MessageFormatterTest {
     fun hebrewNamesFromMappingFile() {
         assertEquals("פורטלנד", TeamNames.he("POR"))
         assertEquals("גולדן סטייט", TeamNames.he("GS")) // ESPN alias
-        assertEquals("הלייקרס", TeamNames.he("LAL"))
-        assertEquals("הקליפרס", TeamNames.he("LAC"))
+        assertEquals("לייקרס", TeamNames.he("LAL"))
+        assertEquals("קליפרס", TeamNames.he("LAC"))
+        assertEquals("ספרס", TeamNames.he("SAS")); assertEquals("ספרס", TeamNames.he("SA")) // ESPN alias
+        assertEquals("אוקלהומה", TeamNames.he("OKC")); assertEquals("פליקנס", TeamNames.he("NOP"))
+        assertEquals("ניקס", TeamNames.he("NYK")); assertEquals("פייסרס", TeamNames.he("IND"))
         assertEquals(30, TeamNames.allCodes().size)
     }
 
@@ -248,5 +251,32 @@ class MessageStyleTest {
         val m = msg(MessageStyle.CLASSIC.copy(headerText = "דני!", frameTop = "====", frameBottom = "----"))
         val l = m.split("\n")
         assertEquals("====", l[2]); assertEquals("*דני!*", l[3]); assertEquals("----", l.last())
+    }
+}
+
+class DoubleDoubleTest {
+    private fun deni(pts: Int = 26, reb: Int = 7, ast: Int = 7, stl: Int = 2, blk: Int = 1) = PlayerLine(
+        espnId = "4683021", name = "Deni Avdija", teamCode = "POR", minutes = 37, pts = pts, reb = reb, ast = ast, stl = stl, blk = blk,
+        fgm = 9, fga = 21, tpm = 0, tpa = 6, ftm = 8, fta = 9, tov = 5, plusMinus = 24,
+    )
+    private fun msg(l: PlayerLine) = MessageFormatter.format("פורטלנד", "גולדן סטייט", 116, 94, 12, 8, l)
+
+    @Test fun doubleDoubleAndTripleDoubleLineUnderHeader() {
+        val dd = deni(pts = 26, reb = 11, ast = 7)
+        val l = msg(dd).split("\n")
+        assertEquals("*דני במשחק היום🇮🇱🔥:*", l[2]); assertEquals("*דאבל דאבל*", l[3]); assertEquals("", l[4]); assertEquals(" _37 דקות_", l[5])
+        assertEquals("*טריפל דאבל*", msg(deni(pts = 26, reb = 11, ast = 10)).split("\n")[3])
+        // 10 exactly counts; 9 does not
+        assertEquals("*דאבל דאבל*", msg(deni(pts = 10, reb = 9, ast = 10)).split("\n")[3])
+        assertEquals("", msg(deni(pts = 26, reb = 9, ast = 9)).split("\n")[3])
+        // double-double through steals/blocks too
+        assertEquals("*דאבל דאבל*", msg(deni(pts = 20, reb = 3, ast = 2, stl = 10)).split("\n")[3])
+        assertEquals("*קוואדרופל דאבל*", msg(deni(pts = 12, reb = 12, ast = 12, stl = 12, blk = 1)).split("\n")[3])
+    }
+
+    @Test fun doubleLineCanBeSwitchedOffAndIsHiddenWhenNotApplicable() {
+        val off = MessageFormatter.format("פורטלנד", "גולדן סטייט", 116, 94, 12, 8, deni(pts = 26, reb = 11, ast = 7), null, MessageStyle.CLASSIC.copy(showDoubles = false))
+        assertFalse(off.contains("דאבל"))
+        assertFalse(msg(deni()).contains("דאבל")) // the spec example (26/7/7) is unchanged
     }
 }

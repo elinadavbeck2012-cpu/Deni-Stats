@@ -36,6 +36,8 @@ data class MessageStyle(
     val layout: Layout = Layout.LIST,
     val showRecord: Boolean = true,
     val showMarks: Boolean = true,
+    /** line under the header: "דאבל דאבל" / "טריפל דאבל" */
+    val showDoubles: Boolean = true,
     val linePrefix: String = " ",
     /** optional decorative line above the header / below the last line */
     val frameTop: String = "",

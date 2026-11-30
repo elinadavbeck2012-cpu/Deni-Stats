@@ -39,6 +39,7 @@ object MessageFormatter {
         val h = if (style.showMarks) highs else null
         if (style.frameTop.isNotEmpty()) out += style.frameTop
         out += style.headerWrap.apply(style.headerText)
+        if (style.showDoubles) doubleLabel(line)?.let { out += style.headerWrap.apply(it) }
         out += ""
 
         val items = ArrayList<Pair<StatKey, String>>()
@@ -91,6 +92,14 @@ object MessageFormatter {
         }
         if (style.frameBottom.isNotEmpty()) out += style.frameBottom
         return out.joinToString("\n")
+    }
+
+    /** Categories with 10+ among points, rebounds, assists, steals, blocks. */
+    fun doubleLabel(p: PlayerLine): String? = when (listOf(p.pts, p.reb, p.ast, p.stl, p.blk).count { it >= 10 }) {
+        0, 1 -> null
+        2 -> "דאבל דאבל"
+        3 -> "טריפל דאבל"
+        else -> "קוואדרופל דאבל"
     }
 
     private fun stat(n: Int, singular: String, plural: String, suffix: String = ""): String =
