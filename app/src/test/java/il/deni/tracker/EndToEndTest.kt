@@ -67,7 +67,7 @@ class EndToEndTest {
         assertTrue(lines[5].startsWith(" _26 נקודות"))
         assertEquals(" _9/21 מהשדה - 42.9%_", lines.first { it.contains("מהשדה") })
         assertEquals(" _פלוס/מינוס 24+_", lines.first { it.contains("פלוס") })
-        assertEquals(" _מאזן פורטלנד: 13‏-‏6_", lines.last())
+        assertEquals(" _מאזן פורטלנד: 6‏-‏13_", lines.last())
         assertFalse("0 blocks must be hidden", msg.contains("חסימ"))
     }
 
@@ -75,7 +75,7 @@ class EndToEndTest {
         val r = repo(); r.ensureIdentity(); r.refreshSchedule()
         val d = r.refreshGame("401910058") // latest game POR 112-109 NO
         val rec = r.messageFor(d).split("\n").last()
-        assertEquals(" _מאזן פורטלנד: 14‏-‏6_", rec)
+        assertEquals(" _מאזן פורטלנד: 6‏-‏14_", rec)
     }
 
     @Test fun tradeMakesNewTeamHisTeam() = runBlocking {
