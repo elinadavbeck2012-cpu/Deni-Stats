@@ -1,0 +1,259 @@
+package il.deni.tracker.data
+
+import il.deni.tracker.data.db.*
+import il.deni.tracker.data.nba.NbaSource
+import il.deni.tracker.domain.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlin.coroutines.cancellation.CancellationException
+
+data class Cached<T>(val value: T, val updatedAtMs: Long)
+
+/**
+ * The single place the UI / service talk to. Sources (ESPN primary, NBA.com backup) are hidden
+ * behind [DataSource]; everything is cached in Room so the app works offline.
+ */
+class Repository(
+    private val dao: AppDao,
+    private val source: FallbackDataSource,
+    private val nba: NbaSource?,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    companion object {
+        const val PLAYER_NAME = "Deni Avdija"
+        const val KEY_IDENTITY = "identity"
+        const val KEY_SCHEDULE = "schedule"
+        const val KEY_AVERAGES = "averages"
+        const val KEY_STANDINGS = "standings"
+        fun gameKey(id: String) = "game:$id"
+        fun messageKey(id: String) = "message:$id"
+    }
+
+    private val scheduleLock = Mutex()
+    val lastSourceUsed: String get() = source.lastUsed
+
+    // ---- generic cache --------------------------------------------------------------------
+
+    private suspend inline fun <reified T> put(key: String, value: T) =
+        dao.put(CacheEntry(key, appJson.encodeToString(value), now()))
+
+    private suspend inline fun <reified T> read(key: String): Cached<T>? =
+        dao.get(key)?.let { runCatching { Cached(appJson.decodeFromString<T>(it.json), it.updatedAtMs) }.getOrNull() }
+
+    private inline fun <reified T> flow(key: String): Flow<Cached<T>?> =
+        dao.observe(key).map { e -> e?.let { runCatching { Cached(appJson.decodeFromString<T>(it.json), it.updatedAtMs) }.getOrNull() } }
+
+    suspend fun flag(key: String): Boolean = dao.get(key) != null
+    suspend fun setFlag(key: String) = dao.put(CacheEntry(key, "1", now()))
+    suspend fun clearFlag(key: String) = dao.delete(key)
+
+    suspend fun text(key: String): String? = dao.get(key)?.json
+    suspend fun putText(key: String, value: String) = dao.put(CacheEntry(key, value, now()))
+
+    // ---- identity (tracked by player id, not by team) ------------------------------------------
+
+    fun identityFlow() = flow<PlayerIdentity>(KEY_IDENTITY)
+    suspend fun cachedIdentity(): PlayerIdentity? = read<PlayerIdentity>(KEY_IDENTITY)?.value
+
+    /** First launch: resolve ESPN id (+ NBA id when reachable) once and store it. */
+    suspend fun ensureIdentity(): PlayerIdentity {
+        cachedIdentity()?.let { return it }
+        var id = source.resolvePlayer(PLAYER_NAME)
+        id = tryResolveNbaId(id)
+        put(KEY_IDENTITY, id)
+        return id
+    }
+
+    private suspend fun tryResolveNbaId(id: PlayerIdentity): PlayerIdentity {
+        if (id.nbaId != null || nba == null) return id
+        return try {
+            val nbaId = nba.findPersonId(id.name, id.team.code)
+            if (nbaId != null) id.copy(nbaId = nbaId) else id
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { id }
+    }
+
+    /**
+     * Daily / on-open check: has he changed team? If so his new team becomes "his team"
+     * everywhere (schedule, messages, standings) and the old team's schedule is dropped.
+     */
+    suspend fun refreshIdentity(): PlayerIdentity {
+        var cur = ensureIdentity()
+        val team = source.currentTeam(cur)
+        if (team.code != cur.team.code || cur.team.espnId != team.espnId) {
+            cur = cur.copy(team = team)
+            dao.delete(KEY_SCHEDULE)
+        }
+        cur = tryResolveNbaId(cur)
+        put(KEY_IDENTITY, cur)
+        return cur
+    }
+
+    // ---- schedule -------------------------------------------------------------------------------
+
+    fun scheduleFlow() = flow<List<GameSummary>>(KEY_SCHEDULE)
+    suspend fun cachedSchedule(): List<GameSummary> = read<List<GameSummary>>(KEY_SCHEDULE)?.value ?: emptyList()
+
+    suspend fun refreshSchedule(): List<GameSummary> = scheduleLock.withLock {
+        val id = ensureIdentity()
+        val games = source.schedule(id.team, Time.seasonOf(now()))
+        put(KEY_SCHEDULE, games)
+        games
+    }
+
+    private suspend fun patchSchedule(s: GameSummary) = scheduleLock.withLock {
+        val list = cachedSchedule()
+        if (list.none { it.id == s.id }) return@withLock
+        put(KEY_SCHEDULE, list.map { if (it.id == s.id) s else it })
+    }
+
+    // ---- game detail ----------------------------------------------------------------------------
+
+    fun gameFlow(id: String) = flow<GameDetail>(gameKey(id))
+    suspend fun cachedGame(id: String): GameDetail? = read<GameDetail>(gameKey(id))?.value
+    suspend fun gameSummary(id: String): GameSummary? =
+        cachedSchedule().firstOrNull { it.id == id } ?: cachedGame(id)?.summary
+
+    /** One network refresh of a game (live or final). Used by the tracker and the screens. */
+    suspend fun refreshGame(id: String): GameDetail {
+        val base = gameSummary(id) ?: run {
+            refreshSchedule()
+            gameSummary(id) ?: throw IllegalStateException("Unknown game $id")
+        }
+        var d = source.gameDetail(base)
+        if (d.summary.status == GameStatus.LIVE) d = withNbaOnCourt(d)
+        d = d.copy(summary = d.summary.copy(nbaGameId = d.summary.nbaGameId ?: base.nbaGameId))
+        put(gameKey(id), d)
+        patchSchedule(d.summary)
+        return d
+    }
+
+    /**
+     * On-court status, in order of preference:
+     *  1. NBA.com live boxscore `oncourt` flag
+     *  2. substitutions replayed from the play-by-play (already applied by the ESPN parser)
+     */
+    private suspend fun withNbaOnCourt(d: GameDetail): GameDetail {
+        val nba = nba ?: return d
+        return try {
+            val me = cachedIdentity()
+            val live = nba.liveFlags(d.summary, me?.name ?: PLAYER_NAME) ?: return d
+            if (me != null && me.nbaId == null && live.personId != null) put(KEY_IDENTITY, me.copy(nbaId = live.personId))
+            val players = d.players.map { p ->
+                val f = live.flags[normName(p.name)]
+                if (f != null && !p.dnp) p.copy(onCourt = f, nbaId = p.nbaId ?: live.personId.takeIf { normName(p.name) == normName(me?.name ?: "") }) else p
+            }
+            d.copy(players = players, onCourtMethod = OnCourtMethod.NBA_FLAG)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { d }
+    }
+
+    fun findDeni(d: GameDetail, me: PlayerIdentity?): PlayerLine? {
+        me ?: return d.players.firstOrNull { normName(it.name) == normName(PLAYER_NAME) }
+        return d.players.firstOrNull { it.espnId == me.espnId || (me.nbaId != null && it.nbaId == me.nbaId) }
+            ?: d.players.firstOrNull { normName(it.name) == normName(me.name) }
+    }
+
+    // ---- season stats / standings ---------------------------------------------------------------
+
+    fun averagesFlow() = flow<SeasonAverages>(KEY_AVERAGES)
+    suspend fun refreshAverages(): SeasonAverages {
+        val id = ensureIdentity()
+        val season = Time.seasonOf(now())
+        val a = try { source.seasonAverages(id, season) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            // before his first game of a new season ESPN has no row yet: show last season's
+            source.seasonAverages(id, season - 1)
+        }
+        put(KEY_AVERAGES, a)
+        return a
+    }
+
+    fun standingsFlow() = flow<List<Standings>>(KEY_STANDINGS)
+    suspend fun refreshStandings(): List<Standings> {
+        val s = source.standings(Time.seasonOf(now()))
+        put(KEY_STANDINGS, s)
+        return s
+    }
+
+    // ---- career game log (for career / season highs) --------------------------------------------
+
+    fun careerFlow(): Flow<List<CareerGameEntity>> = dao.observeCareer()
+
+    /** Past seasons are fetched once and kept forever; the current season is re-fetched each time. */
+    suspend fun refreshCareer() {
+        val id = ensureIdentity()
+        val season = Time.seasonOf(now())
+        val seasons = try { source.careerSeasons(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { (2021..season).toList() }
+        for (s in (seasons + season).distinct().sorted()) {
+            if (s < season && flag("career_done:$s")) continue
+            val games = try { source.careerGames(id, s) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                if (s == season) continue else throw e
+            }
+            dao.replaceSeason(s, games.map { CareerGameEntity(it.eventId, it.season, it.dateMs, it.pts, it.reb, it.ast, it.stl, it.blk) })
+            if (s < season) setFlag("career_done:$s")
+        }
+    }
+
+    suspend fun highsFor(game: GameSummary, schedule: List<GameSummary>): Highs? {
+        if (game.stage == Stage.PRESEASON) return null
+        val prior = dao.allCareer().filter { it.dateMs < game.startUtcMs && it.eventId != game.id }
+        if (prior.isEmpty()) return null
+        fun max(l: List<CareerGameEntity>) = StatMaxes(
+            l.maxOf { it.pts }, l.maxOf { it.reb }, l.maxOf { it.ast }, l.maxOf { it.stl }, l.maxOf { it.blk },
+        )
+        val season = Time.seasonOf(game.startUtcMs)
+        val seasonPrior = prior.filter { it.season == season }
+        val n = schedule.count { it.stage != Stage.PRESEASON && it.startUtcMs <= game.startUtcMs }
+            .takeIf { it > 0 } ?: (seasonPrior.size + 1)
+        return Highs(max(prior), seasonPrior.takeIf { it.isNotEmpty() }?.let(::max), n)
+    }
+
+    // ---- message ----------------------------------------------------------------------------------
+
+    /** His team's W-L after [game], computed from results so it never lags the provider's record field. */
+    internal fun recordAfter(game: GameSummary, detail: GameDetail, teamCode: String, schedule: List<GameSummary>): Pair<Int, Int>? {
+        if (game.stage == Stage.PRESEASON) return null
+        val counts = setOf(Stage.REGULAR, Stage.CUP)
+        var w = 0; var l = 0
+        var complete = true
+        for (g in schedule) {
+            if (g.stage !in counts || g.id == game.id || g.startUtcMs >= game.startUtcMs) continue
+            if (g.status == GameStatus.POSTPONED || g.status == GameStatus.CANCELED) continue
+            val me = g.side(teamCode); val opp = g.opponentOf(teamCode)
+            if (g.status != GameStatus.FINAL || me?.score == null || opp?.score == null) { complete = false; break }
+            if (me.score > opp.score) w++ else l++
+        }
+        val me = detail.summary.side(teamCode); val opp = detail.summary.opponentOf(teamCode)
+        if (complete && me?.score != null && opp?.score != null) {
+            if (game.stage in counts) { if (me.score > opp.score) w++ else l++ }
+            return w to l
+        }
+        // fallback: the provider's own record for this game
+        val rec = me?.record ?: game.side(teamCode)?.record
+        return rec?.split("-")?.takeIf { it.size == 2 }?.let { (a, b) ->
+            val x = a.trim().toIntOrNull(); val y = b.trim().toIntOrNull()
+            if (x != null && y != null) x to y else null
+        }
+    }
+
+    suspend fun messageFor(detail: GameDetail): String {
+        val me = cachedIdentity()
+        val schedule = cachedSchedule()
+        val game = detail.summary
+        val line = findDeni(detail, me)
+        val teamCode = line?.teamCode
+            ?: me?.team?.code?.takeIf { game.involves(it) }
+            ?: game.home.team.code
+        val mine = game.side(teamCode)!!
+        val opp = game.opponentOf(teamCode)!!
+        val rec = recordAfter(game, detail, teamCode, schedule)
+        val highs = if (line?.played == true) highsFor(game, schedule) else null
+        return MessageFormatter.format(
+            teamHe = TeamNames.he(mine.team), opponentHe = TeamNames.he(opp.team),
+            teamScore = mine.score ?: 0, opponentScore = opp.score ?: 0,
+            teamWins = rec?.first, teamLosses = rec?.second, line = line, highs = highs,
+        )
+    }
+}

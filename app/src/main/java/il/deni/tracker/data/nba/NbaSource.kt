@@ -53,13 +53,24 @@ class NbaSource(private val http: Http) : DataSource {
         return NbaParser.parseBoxscore(box, game, System.currentTimeMillis())
     }
 
+    class Live(val flags: Map<String, Boolean>, val personId: String?)
+
     /**
-     * Normalized-name -> on court?, from the NBA live boxscore `oncourt` flag.
+     * Normalized-name -> on court?, from the NBA live boxscore `oncourt` flag (+ his NBA person id).
      * Returns null if the flag is not present (caller then uses play-by-play derivation).
      */
-    suspend fun onCourtByName(game: GameSummary): Map<String, Boolean>? {
+    suspend fun liveFlags(game: GameSummary, playerName: String): Live? {
         val id = nbaGameId(game) ?: return null
         val box = parse(http.get("$base/liveData/boxscore/boxscore_$id.json"))
-        return NbaParser.onCourtFlags(box)
+        val flags = NbaParser.onCourtFlags(box) ?: return null
+        return Live(flags, NbaParser.findPersonId(box, playerName))
+    }
+
+    /** First launch: find his NBA personId from the most recent finished boxscore of his team. */
+    suspend fun findPersonId(playerName: String, teamCode: String): String? {
+        val last = NbaParser.parseSchedule(leagueSchedule(), teamCode)
+            .lastOrNull { it.status == GameStatus.FINAL } ?: return null
+        val box = parse(http.get("$base/liveData/boxscore/boxscore_${last.nbaGameId}.json"))
+        return NbaParser.findPersonId(box, playerName)
     }
 }

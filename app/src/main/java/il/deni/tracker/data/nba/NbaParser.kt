@@ -150,4 +150,14 @@ object NbaParser {
         }
         return out.takeIf { it.isNotEmpty() }
     }
+
+    fun findPersonId(root: JsonElement, playerName: String): String? {
+        val want = normName(playerName)
+        for (side in listOf("homeTeam", "awayTeam")) {
+            for (p in root.path("game", side, "players").arr()) {
+                if (normName(p["name"].str() ?: "") == want) return p["personId"].str()
+            }
+        }
+        return null
+    }
 }
