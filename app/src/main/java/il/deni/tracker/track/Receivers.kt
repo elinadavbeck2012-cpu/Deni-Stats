@@ -1,0 +1,74 @@
+package il.deni.tracker.track
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.content.ContextCompat
+import il.deni.tracker.DeniApp
+import il.deni.tracker.data.Repository
+import kotlinx.coroutines.*
+
+/** Fires at tip-off (exact alarm) and starts the foreground tracking service. */
+class TipOffReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(AlarmScheduler.EXTRA_GAME) ?: return
+        try {
+            ContextCompat.startForegroundService(context, LiveTrackingService.intent(context, id))
+        } catch (e: Exception) {
+            Log.e("Deni", "could not start tracking service", e)
+        }
+    }
+}
+
+/** Phone rebooted / app updated / time changed: rebuild alarms from the cached schedule, no network needed. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val expected = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)
+        if (intent.action !in expected) return
+        val app = context.applicationContext as DeniApp
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                withTimeout(8_000) {
+                    app.container.alarms.rescheduleTipOffs(app.container.repo.cachedSchedule())
+                }
+                RefreshWorker.enqueueDaily(context)
+                RefreshWorker.runNow(context) // fresh schedule as soon as the network is up
+            } catch (e: Exception) {
+                Log.e("Deni", "boot reschedule failed", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+/**
+ * Some time after a game: refetch the box score. If ESPN corrected a stat the message is
+ * regenerated and you get a "message updated" notification.
+ */
+class RecheckReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(AlarmScheduler.EXTRA_GAME) ?: return
+        val c = (context.applicationContext as DeniApp).container
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                withTimeout(9_000) {
+                    val old = c.repo.text(Repository.messageKey(id))
+                    val d = c.repo.refreshGame(id)
+                    val fresh = c.repo.messageFor(d)
+                    if (old != null && old != fresh) {
+                        c.repo.putText(Repository.messageKey(id), fresh)
+                        c.notifier.messageUpdated(id)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("Deni", "recheck failed: $e")
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

@@ -123,6 +123,10 @@ class EndToEndTest {
         val last = games.last { it.status == GameStatus.FINAL }
         val d = r.refreshGame(last.id)
         println("LIVE message for ${last.id}:\n${r.messageFor(d)}\n--- end ---")
+        val played = dao.allCareer().map { it.eventId }.toSet()
+        games.filter { it.status == GameStatus.FINAL && it.id !in played }.forEach { g ->
+            println("LIVE DNP check ${g.id} (${Time.shortDay(g.startUtcMs)}):\n${r.messageFor(r.refreshGame(g.id))}\n--- end ---")
+        }
         println("LIVE averages: ${r.refreshAverages().values}")
         println("LIVE west standings top3: ${r.refreshStandings().first { it.conference.startsWith("West") }.rows.take(3).map { it.team.code + " " + it.wins + "-" + it.losses }}")
     }

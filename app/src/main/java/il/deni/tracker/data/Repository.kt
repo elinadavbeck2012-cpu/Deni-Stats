@@ -136,8 +136,11 @@ class Repository(
      *  1. NBA.com live boxscore `oncourt` flag
      *  2. substitutions replayed from the play-by-play (already applied by the ESPN parser)
      */
+    @Volatile private var nbaSkipUntil = 0L
+
     private suspend fun withNbaOnCourt(d: GameDetail): GameDetail {
         val nba = nba ?: return d
+        if (now() < nbaSkipUntil) return d // NBA.com recently failed: don't add a failing request to every poll
         return try {
             val me = cachedIdentity()
             val live = nba.liveFlags(d.summary, me?.name ?: PLAYER_NAME) ?: return d
@@ -147,7 +150,10 @@ class Repository(
                 if (f != null && !p.dnp) p.copy(onCourt = f, nbaId = p.nbaId ?: live.personId.takeIf { normName(p.name) == normName(me?.name ?: "") }) else p
             }
             d.copy(players = players, onCourtMethod = OnCourtMethod.NBA_FLAG)
-        } catch (e: CancellationException) { throw e } catch (e: Exception) { d }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            nbaSkipUntil = now() + 5 * 60_000
+            d
+        }
     }
 
     fun findDeni(d: GameDetail, me: PlayerIdentity?): PlayerLine? {

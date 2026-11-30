@@ -1,0 +1,99 @@
+package il.deni.tracker.track
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import il.deni.tracker.MainActivity
+import il.deni.tracker.R
+import il.deni.tracker.domain.*
+
+class Notifier(private val ctx: Context) {
+    companion object {
+        const val CH_EVENTS = "game_events"
+        const val CH_LIVE = "live_tracking"
+        const val ID_LIVE = 4242
+        private const val RLM = MessageFormatter.RLM
+    }
+
+    private val nm get() = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    fun createChannels() {
+        if (Build.VERSION.SDK_INT < 26) return
+        nm.createNotificationChannel(NotificationChannel(CH_EVENTS, "תחילת וסיום משחק", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_LIVE, "מעקב חי אחרי המשחק", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    private fun openGame(gameId: String?): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply { gameId?.let { putExtra(MainActivity.EXTRA_GAME_ID, it) } }
+        return PendingIntent.getActivity(ctx, gameId?.hashCode() ?: 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun canNotify() = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun post(id: Int, n: Notification) { if (canNotify()) runCatching { nm.notify(id, n) } }
+
+    // ---- ongoing notification of the foreground service -------------------------------------------
+
+    fun liveNotification(gameId: String?, title: String, text: String): Notification =
+        NotificationCompat.Builder(ctx, CH_LIVE)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle(title).setContentText(text)
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setContentIntent(openGame(gameId))
+            .build()
+
+    fun updateLive(gameId: String, d: GameDetail, me: PlayerIdentity?, deni: PlayerLine?) {
+        val g = d.summary
+        val mine = me?.team?.code?.takeIf { g.involves(it) } ?: g.home.team.code
+        val a = g.side(mine)!!; val b = g.opponentOf(mine)!!
+        val title = "${TeamNames.he(a.team)} ${a.score ?: 0}$RLM-$RLM${b.score ?: 0} ${TeamNames.he(b.team)}"
+        val clock = when {
+            g.status == GameStatus.FINAL -> "הסתיים"
+            g.onBreak && g.period == 2 -> "מחצית"
+            g.onBreak -> "סוף ${Hebrew.periodLabel(g.period)}"
+            else -> "${Hebrew.periodLabel(g.period)} · ${g.clock}"
+        }
+        val status = when {
+            g.status != GameStatus.LIVE || deni == null -> ""
+            deni.ejected -> " · דני הורחק"
+            deni.onCourt == true -> " · דני על המגרש"
+            deni.onCourt == false -> " · דני על הספסל"
+            else -> ""
+        }
+        post(ID_LIVE, liveNotification(gameId, title, clock + status))
+    }
+
+    // ---- events ----------------------------------------------------------------------------------------
+
+    fun gameStarted(gameId: String, teamHe: String, opponentHe: String) =
+        post(gameId.hashCode() + 1, event(gameId, "המשחק התחיל: $teamHe נגד $opponentHe"))
+
+    fun gameEnded(gameId: String) =
+        post(gameId.hashCode() + 2, event(gameId, "המשחק נגמר, ההודעה מוכנה"))
+
+    fun messageUpdated(gameId: String) =
+        post(gameId.hashCode() + 3, event(gameId, "הסטטיסטיקה תוקנה, ההודעה עודכנה"))
+
+    fun gamePostponed(gameId: String, teamHe: String, opponentHe: String) =
+        post(gameId.hashCode() + 4, event(gameId, "המשחק נדחה: $teamHe נגד $opponentHe"))
+
+    private fun event(gameId: String, text: String): Notification =
+        NotificationCompat.Builder(ctx, CH_EVENTS)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setContentTitle("דני אבדיה").setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .setContentIntent(openGame(gameId))
+            .build()
+}

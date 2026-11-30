@@ -1,0 +1,375 @@
+package il.deni.tracker.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import il.deni.tracker.data.Cached
+import il.deni.tracker.domain.*
+
+private fun lastUpdated(ms: Long?) = ms?.let { "עודכן לאחרונה: ${Time.full(it)}" } ?: ""
+
+@Composable
+fun OfflineBanner(error: String?, updatedAt: Long?) {
+    if (error == null) return
+    Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("אין חיבור או שהמקור לא זמין – מוצגים נתונים שמורים", fontWeight = FontWeight.SemiBold)
+            if (updatedAt != null) Text(lastUpdated(updatedAt), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+// ================================ Home ================================================================
+
+@Composable
+fun HomeScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
+    val identity by vm.identity.collectAsState()
+    val schedule by vm.schedule.collectAsState()
+    val err by vm.offlineError.collectAsState()
+    val refreshing by vm.refreshing.collectAsState()
+    val ctx = LocalContext.current
+    val me = identity?.value
+    val games = schedule?.value.orEmpty()
+    val live = games.firstOrNull { it.status == GameStatus.LIVE }
+    val next = live ?: games.firstOrNull { it.status == GameStatus.SCHEDULED }
+    val last = games.lastOrNull { it.status == GameStatus.FINAL }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("דני אבדיה", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                if (refreshing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                else TextButton(onClick = { vm.refreshAll() }) { Text("רענן") }
+            }
+            if (me != null) Text(TeamNames.he(me.team), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            OfflineBanner(err, schedule?.updatedAtMs)
+            BatteryHint()
+        }
+        if (me == null) {
+            item {
+                Text(
+                    if (err != null) "נדרש חיבור לאינטרנט בהפעלה הראשונה כדי לזהות את דני." else "טוען…",
+                    modifier = Modifier.padding(vertical = 32.dp), style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            return@LazyColumn
+        }
+        if (next != null) item { NextGameCard(vm, next, me.team.code, onOpenGame) }
+        else item { Text("אין משחקים קרובים בלוח", Modifier.padding(vertical = 24.dp)) }
+        if (last != null) {
+            item { SectionTitle("המשחק האחרון") }
+            item { GameRow(last, me.team.code, null, onClick = { onOpenGame(last.id) }) }
+        }
+        item {
+            Text(lastUpdated(schedule?.updatedAtMs), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 16.dp))
+            Text("מקור נתונים אחרון: ${vm.repo.lastSourceUsed}", style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun NextGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOpen: (String) -> Unit) {
+    val opp = g.opponentOf(myCode) ?: g.away
+    val home = g.home.team.code == myCode
+    Card(Modifier.fillMaxWidth().clickable { onOpen(g.id) }) {
+        Column(Modifier.padding(16.dp).fillMaxWidth()) {
+            Text(if (g.status == GameStatus.LIVE) "משחק חי" else "המשחק הבא", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("מול ${TeamNames.he(opp.team)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(if (home) "משחק בית" else "משחק חוץ", style = MaterialTheme.typography.bodyMedium)
+            StageChip(g.stage, g.stageNote)
+            Text("${Time.day(g.startUtcMs)} · ${Time.hour(g.startUtcMs)} (שעון ישראל)", style = MaterialTheme.typography.titleMedium)
+            if (g.status == GameStatus.LIVE) {
+                val mine = g.side(myCode)!!
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${TeamNames.he(mine.team)} ${mine.score ?: 0}${MessageFormatter.RLM}-${MessageFormatter.RLM}${opp.score ?: 0} ${TeamNames.he(opp.team)}",
+                    fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+                )
+                Text(statusLine(g), style = MaterialTheme.typography.titleMedium)
+                val detail by remember(g.id) { vm.game(g.id) }.collectAsState(null)
+                val d = detail?.value
+                val me by vm.identity.collectAsState()
+                val line = d?.let { vm.repo.findDeni(it, me?.value) }
+                Spacer(Modifier.height(10.dp))
+                OnCourtBanner(line, d?.onCourtMethod ?: OnCourtMethod.UNKNOWN)
+                if (line != null && line.played) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "${line.minutes} דק׳ · ${line.pts} נק׳ · ${line.reb} ריב׳ · ${line.ast} אס׳ · ${line.stl} חט׳ · ${line.blk} חס׳",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                    )
+                    Text("${line.fgm}/${line.fga} מהשדה · ${line.tpm}/${line.tpa} מהשלוש · ${line.ftm}/${line.fta} מהקו", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatteryHint() {
+    val ctx = LocalContext.current
+    val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+    var ignoring by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(ctx.packageName)) }
+    if (ignoring) return
+    Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(12.dp)) {
+            Text("כדי שהמעקב יעבוד גם כשהמסך כבוי, מומלץ לבטל חיסכון בסוללה לאפליקציה.", style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = {
+                runCatching {
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(android.net.Uri.parse("package:${ctx.packageName}")))
+                }
+                ignoring = pm.isIgnoringBatteryOptimizations(ctx.packageName)
+            }) { Text("ביטול חיסכון בסוללה") }
+        }
+    }
+}
+
+// ================================ Game (live + finished) ====================================================
+
+@Composable
+fun GameScreen(vm: MainViewModel, gameId: String, onBack: () -> Unit) {
+    val cached by remember(gameId) { vm.game(gameId) }.collectAsState(null)
+    val schedule by vm.schedule.collectAsState()
+    val identity by vm.identity.collectAsState()
+    val err by vm.offlineError.collectAsState()
+    val me = identity?.value
+    LaunchedEffect(gameId) { vm.refreshGame(gameId) }
+
+    val summary = cached?.value?.summary ?: schedule?.value?.firstOrNull { it.id == gameId }
+    if (summary == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    val detail = cached?.value
+    val myCode = me?.team?.code?.takeIf { summary.involves(it) } ?: summary.home.team.code
+    val deni = detail?.let { vm.repo.findDeni(it, me) }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        item {
+            TextButton(onClick = onBack) { Text("‹ חזרה") }
+            OfflineBanner(err, cached?.updatedAtMs)
+            Scoreboard(summary, myCode)
+        }
+        if (summary.status == GameStatus.LIVE) {
+            item { Spacer(Modifier.height(12.dp)); OnCourtBanner(deni, detail?.onCourtMethod ?: OnCourtMethod.UNKNOWN) }
+        }
+        if (detail == null) {
+            item { Text(if (summary.status == GameStatus.SCHEDULED) "המשחק עוד לא התחיל" else "טוען נתוני משחק…", Modifier.padding(vertical = 24.dp)) }
+            return@LazyColumn
+        }
+        if (summary.status == GameStatus.SCHEDULED || summary.status == GameStatus.POSTPONED || summary.status == GameStatus.CANCELED) return@LazyColumn
+
+        item {
+            SectionTitle(if (summary.status == GameStatus.FINAL) "הסטטיסטיקה של דני" else "הסטטיסטיקה של דני עד כה")
+            if (deni != null && deni.played) DeniStatsCard(deni)
+            else Text(if (summary.status == GameStatus.FINAL) "דני לא שיחק" else "דני עוד לא שיחק", style = MaterialTheme.typography.titleMedium)
+        }
+        if (summary.status == GameStatus.FINAL) item { MessageCard(vm, detail) }
+
+        val mineFirst = listOf(myCode, summary.opponentOf(myCode)?.team?.code ?: "")
+        mineFirst.forEach { code ->
+            val side = summary.side(code) ?: return@forEach
+            item(key = "box-$code") {
+                BoxScoreTable(
+                    "${TeamNames.he(side.team)} · ${side.score ?: 0}", detail.playersOf(code),
+                    highlight = { p -> deni != null && p.name == deni.name && p.teamCode == deni.teamCode },
+                    showOnCourt = summary.status == GameStatus.LIVE,
+                )
+            }
+        }
+        item { Text(lastUpdated(cached?.updatedAtMs) + " · מקור: ${detail.source}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 12.dp)) }
+    }
+}
+
+@Composable
+private fun MessageCard(vm: MainViewModel, detail: GameDetail) {
+    var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(detail) { message = vm.messageFor(detail) }
+    val clipboard = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    SectionTitle("ההודעה לוואטסאפ")
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(message ?: "מכין הודעה…", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
+            Spacer(Modifier.height(12.dp))
+            Button(
+                enabled = message != null,
+                onClick = {
+                    clipboard.setText(AnnotatedString(message!!))
+                    Toast.makeText(ctx, "הועתק", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("העתק")
+            }
+        }
+    }
+}
+
+// ================================ Schedule ====================================================================
+
+@Composable
+fun ScheduleScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
+    val schedule by vm.schedule.collectAsState()
+    val identity by vm.identity.collectAsState()
+    val career by vm.career.collectAsState()
+    val err by vm.offlineError.collectAsState()
+    val me = identity?.value
+    val games = schedule?.value.orEmpty().filter { it.stage != Stage.PRESEASON }
+    val byId = remember(career) { career.associateBy { it.eventId } }
+    val seasonsLoaded = remember(career) { career.map { it.season }.toSet() }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        item {
+            Text("לוח משחקים", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+            OfflineBanner(err, schedule?.updatedAtMs)
+            Text(lastUpdated(schedule?.updatedAtMs), style = MaterialTheme.typography.labelSmall)
+        }
+        if (me == null || games.isEmpty()) { item { Text("אין נתונים עדיין", Modifier.padding(24.dp)) }; return@LazyColumn }
+        val months = games.groupBy { Time.israel(it.startUtcMs).let { d -> d.year * 100 + d.monthValue } }
+        months.forEach { (_, list) ->
+            item(key = "m${list.first().id}") {
+                SectionTitle(Time.israel(list.first().startUtcMs).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("he", "IL"))))
+            }
+            items(list, key = { it.id }) { g ->
+                val line = byId[g.id]
+                val seasonKnown = Time.seasonOf(g.startUtcMs) in seasonsLoaded
+                val deniText = when {
+                    g.status != GameStatus.FINAL -> null
+                    line != null -> "${line.pts} נק׳ · ${line.reb} ריב׳ · ${line.ast} אס׳"
+                    seasonKnown -> "לא שיחק"
+                    else -> null
+                }
+                GameRow(g, me.team.code, deniText, onClick = { onOpenGame(g.id) })
+            }
+        }
+    }
+}
+
+@Composable
+fun GameRow(g: GameSummary, myCode: String, deniText: String?, onClick: () -> Unit) {
+    val mine = g.side(myCode) ?: g.home
+    val opp = g.opponentOf(mine.team.code) ?: g.away
+    val home = g.home.team.code == mine.team.code
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = onClick)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${if (home) "מול" else "אצל"} ${TeamNames.he(opp.team)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "${Time.shortDay(g.startUtcMs)} · ${Time.hour(g.startUtcMs)}" +
+                        if (g.status == GameStatus.SCHEDULED) " (שעון ישראל)" else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                StageChip(g.stage, g.stageNote)
+                if (deniText != null) Text("דני: $deniText", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            when (g.status) {
+                GameStatus.FINAL -> {
+                    val win = (mine.score ?: 0) > (opp.score ?: 0)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (win) "ניצחון" else "הפסד", color = if (win) WinGreen else LossRed, fontWeight = FontWeight.Bold)
+                        Text("${mine.score}${MessageFormatter.RLM}-${MessageFormatter.RLM}${opp.score}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    }
+                }
+                GameStatus.LIVE -> Text("חי · ${mine.score ?: 0}${MessageFormatter.RLM}-${MessageFormatter.RLM}${opp.score ?: 0}", color = OnCourtGreen, fontWeight = FontWeight.Bold)
+                GameStatus.POSTPONED -> Text("נדחה", color = LossRed, fontWeight = FontWeight.Bold)
+                GameStatus.CANCELED -> Text("בוטל", color = LossRed, fontWeight = FontWeight.Bold)
+                GameStatus.SCHEDULED -> {}
+            }
+        }
+    }
+}
+
+// ================================ Averages ====================================================================
+
+@Composable
+fun AveragesScreen(vm: MainViewModel) {
+    val cached by vm.averages.collectAsState()
+    val err by vm.offlineError.collectAsState()
+    val a = cached?.value
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        item {
+            Text("ממוצעי העונה", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+            OfflineBanner(err, cached?.updatedAtMs)
+            if (a != null) Text("עונת ${a.season - 1}-${a.season.toString().takeLast(2)} · " + lastUpdated(cached?.updatedAtMs), style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(12.dp))
+        }
+        if (a == null) { item { Text("אין נתונים עדיין") }; return@LazyColumn }
+        fun v(k: String) = a.values[k] ?: "—"
+        item {
+            TileGrid(
+                listOf(
+                    Triple("משחקים (GP)", v("GP"), null), Triple("דקות (MPG)", v("MIN"), null), Triple("נקודות (PPG)", v("PTS"), null),
+                    Triple("ריבאונדים (RPG)", v("REB"), null), Triple("אסיסטים (APG)", v("AST"), null), Triple("חטיפות (SPG)", v("STL"), null),
+                    Triple("חסימות (BPG)", v("BLK"), null), Triple("איבודים (TOV)", v("TO"), null), Triple("FG%", v("FG%"), null),
+                    Triple("3P%", v("3P%"), null), Triple("FT%", v("FT%"), null),
+                )
+            )
+        }
+    }
+}
+
+// ================================ Standings ===================================================================
+
+@Composable
+fun StandingsScreen(vm: MainViewModel) {
+    val cached by vm.standings.collectAsState()
+    val identity by vm.identity.collectAsState()
+    val err by vm.offlineError.collectAsState()
+    val west = cached?.value?.firstOrNull { it.conference.startsWith("West", true) }
+    val myCode = identity?.value?.team?.code
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        item {
+            Text("טבלת המערב", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+            OfflineBanner(err, cached?.updatedAtMs)
+            Text(lastUpdated(cached?.updatedAtMs), style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(8.dp))
+            StandingsHeader()
+        }
+        if (west == null) { item { Text("אין נתונים עדיין") }; return@LazyColumn }
+        items(west.rows, key = { it.team.code }) { r ->
+            val mine = r.team.code == myCode
+            Surface(color = if (mine) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent, shape = MaterialTheme.shapes.small) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val w = if (mine) FontWeight.Bold else FontWeight.Normal
+                    Text(r.seed.toString(), Modifier.width(28.dp), fontWeight = w)
+                    Text(TeamNames.he(r.team), Modifier.weight(1f), fontWeight = w)
+                    Text("${r.wins}-${r.losses}", Modifier.width(60.dp), textAlign = TextAlign.Center, fontWeight = w)
+                    Text(r.gamesBehind, Modifier.width(40.dp), textAlign = TextAlign.Center, fontWeight = w)
+                    Text(r.streak, Modifier.width(40.dp), textAlign = TextAlign.Center, fontWeight = w)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StandingsHeader() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+        val s = MaterialTheme.typography.labelMedium
+        Text("#", Modifier.width(28.dp), style = s)
+        Text("קבוצה", Modifier.weight(1f), style = s)
+        Text("מאזן", Modifier.width(60.dp), style = s, textAlign = TextAlign.Center)
+        Text("פער", Modifier.width(40.dp), style = s, textAlign = TextAlign.Center)
+        Text("רצף", Modifier.width(40.dp), style = s, textAlign = TextAlign.Center)
+    }
+    HorizontalDivider()
+}
