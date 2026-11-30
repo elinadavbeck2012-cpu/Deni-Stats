@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
@@ -237,28 +238,50 @@ fun ScheduleScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
     val byId = remember(career) { career.associateBy { it.eventId } }
     val seasonsLoaded = remember(career) { career.map { it.season }.toSet() }
 
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+    // flat list: month headers + games, so we can open the list at the current month
+    val monthFmt = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("he", "IL"))
+    val entries: List<Any> = remember(games) {
+        buildList {
+            games.groupBy { Time.israel(it.startUtcMs).let { d -> d.year * 100 + d.monthValue } }.toSortedMap().forEach { (_, list) ->
+                add(Time.israel(list.first().startUtcMs).format(monthFmt) to list.first().startUtcMs)
+                addAll(list)
+            }
+        }
+    }
+    val listState = rememberLazyListState()
+    var scrolled by remember { mutableStateOf(false) }
+    LaunchedEffect(entries) {
+        if (!scrolled && entries.isNotEmpty()) {
+            // header of the current month (or the next month that has games); earlier months are above
+            val nowKey = Time.israel(System.currentTimeMillis()).let { it.year * 100 + it.monthValue }
+            val idx = entries.indexOfFirst { e ->
+                e is Pair<*, *> && Time.israel(e.second as Long).let { it.year * 100 + it.monthValue } >= nowKey
+            }
+            listState.scrollToItem(if (idx >= 0) idx + 1 else entries.lastIndex.coerceAtLeast(0)) // +1: header row of the title block
+            scrolled = true
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = listState, contentPadding = PaddingValues(vertical = 16.dp)) {
         item {
             Text("לוח משחקים", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
             OfflineBanner(err, schedule?.updatedAtMs)
             Text(lastUpdated(schedule?.updatedAtMs), style = MaterialTheme.typography.labelSmall)
         }
         if (me == null || games.isEmpty()) { item { Text("אין נתונים עדיין", Modifier.padding(24.dp)) }; return@LazyColumn }
-        val months = games.groupBy { Time.israel(it.startUtcMs).let { d -> d.year * 100 + d.monthValue } }
-        months.forEach { (_, list) ->
-            item(key = "m${list.first().id}") {
-                SectionTitle(Time.israel(list.first().startUtcMs).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("he", "IL"))))
-            }
-            items(list, key = { it.id }) { g ->
-                val line = byId[g.id]
-                val seasonKnown = Time.seasonOf(g.startUtcMs) in seasonsLoaded
+        items(entries, key = { if (it is GameSummary) it.id else "month-${(it as Pair<*, *>).second}" }) { e ->
+            if (e is GameSummary) {
+                val line = byId[e.id]
+                val seasonKnown = Time.seasonOf(e.startUtcMs) in seasonsLoaded
                 val deniText = when {
-                    g.status != GameStatus.FINAL -> null
+                    e.status != GameStatus.FINAL -> null
                     line != null -> "${line.pts} נק׳ · ${line.reb} ריב׳ · ${line.ast} אס׳"
                     seasonKnown -> "לא שיחק"
                     else -> null
                 }
-                GameRow(g, me.team.code, deniText, onClick = { onOpenGame(g.id) })
+                GameRow(e, me.team.code, deniText, onClick = { onOpenGame(e.id) })
+            } else {
+                SectionTitle((e as Pair<*, *>).first as String)
             }
         }
     }
@@ -334,29 +357,35 @@ fun StandingsScreen(vm: MainViewModel) {
     val cached by vm.standings.collectAsState()
     val identity by vm.identity.collectAsState()
     val err by vm.offlineError.collectAsState()
-    val west = cached?.value?.firstOrNull { it.conference.startsWith("West", true) }
+    val all = cached?.value.orEmpty()
+    val west = all.firstOrNull { it.conference.startsWith("West", true) }
+    val east = all.firstOrNull { it.conference.startsWith("East", true) }
     val myCode = identity?.value?.team?.code
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
         item {
-            Text("טבלת המערב", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+            Text("טבלאות", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
             OfflineBanner(err, cached?.updatedAtMs)
             Text(lastUpdated(cached?.updatedAtMs), style = MaterialTheme.typography.labelSmall)
-            Spacer(Modifier.height(8.dp))
-            StandingsHeader()
         }
-        if (west == null) { item { Text("אין נתונים עדיין") }; return@LazyColumn }
-        items(west.rows, key = { it.team.code }) { r ->
-            val mine = r.team.code == myCode
-            Surface(color = if (mine) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent, shape = MaterialTheme.shapes.small) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val w = if (mine) FontWeight.Bold else FontWeight.Normal
-                    Text(r.seed.toString(), Modifier.width(28.dp), fontWeight = w)
-                    Text(TeamNames.he(r.team), Modifier.weight(1f), fontWeight = w)
-                    Text("${r.wins}-${r.losses}", Modifier.width(60.dp), textAlign = TextAlign.Center, fontWeight = w)
-                    Text(r.gamesBehind, Modifier.width(40.dp), textAlign = TextAlign.Center, fontWeight = w)
-                    Text(r.streak, Modifier.width(40.dp), textAlign = TextAlign.Center, fontWeight = w)
-                }
-            }
+        if (west == null && east == null) { item { Text("אין נתונים עדיין") }; return@LazyColumn }
+        listOf("טבלת המערב" to west, "טבלת המזרח" to east).forEach { (title, conf) ->
+            if (conf == null) return@forEach
+            item(key = "title-$title") { SectionTitle(title); StandingsHeader() }
+            items(conf.rows, key = { "${title}-${it.team.code}" }) { r -> StandingRowView(r, r.team.code == myCode) }
+        }
+    }
+}
+
+@Composable
+private fun StandingRowView(r: StandingRow, mine: Boolean) {
+    Surface(color = if (mine) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent, shape = MaterialTheme.shapes.small) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val w = if (mine) FontWeight.Bold else FontWeight.Normal
+            Text(r.seed.toString(), Modifier.width(28.dp), fontWeight = w)
+            Text(TeamNames.he(r.team), Modifier.weight(1f), fontWeight = w)
+            Text("${r.wins}-${r.losses}", Modifier.width(60.dp), textAlign = TextAlign.Center, fontWeight = w)
+            Text(r.gamesBehind, Modifier.width(40.dp), textAlign = TextAlign.Center, fontWeight = w)
+            Text(r.streak, Modifier.width(40.dp), textAlign = TextAlign.Center, fontWeight = w)
         }
     }
 }

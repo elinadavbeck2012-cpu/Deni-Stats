@@ -159,7 +159,8 @@ private val CELL_W: Dp = 46.dp
 
 @Composable
 fun BoxScoreTable(title: String, players: List<PlayerLine>, highlight: (PlayerLine) -> Boolean, showOnCourt: Boolean) {
-    val played = players.filter { it.played }.sortedWith(compareByDescending<PlayerLine> { it.starter }.thenByDescending { it.minutes })
+    // most points first, least points last (ties: more minutes first)
+    val played = players.filter { it.played }.sortedWith(compareByDescending<PlayerLine> { it.pts }.thenByDescending { it.minutes })
     val out = players.filter { !it.played }
     SectionTitle(title)
     Card(Modifier.fillMaxWidth()) {
