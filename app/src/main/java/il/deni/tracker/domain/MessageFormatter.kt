@@ -53,7 +53,8 @@ object MessageFormatter {
             lines += if (it > 0) "פלוס/מינוס $it+" else "פלוס/מינוס ${-it}-"
         }
         if (teamWins != null && teamLosses != null) {
-            lines += "מאזן ${teamHe}: $teamWins$RLM-$RLM$teamLosses"
+            // numbers are swapped on purpose: in WhatsApp's RTL layout this displays as wins-losses
+            lines += "מאזן ${teamHe}: $teamLosses$RLM-$RLM$teamWins"
         }
 
         out.append(lines.joinToString("\n") { " _${it}_" })
@@ -61,7 +62,8 @@ object MessageFormatter {
     }
 
     private fun stat(n: Int, singular: String, plural: String, suffix: String = ""): String =
-        "$n ${if (n == 1) singular else plural}$suffix"
+        // exactly one: just the noun ("אסיסט"), no number
+        "${if (n == 1) singular else "$n $plural"}$suffix"
 
     private fun counting(
         lines: MutableList<String>, n: Int, singular: String, plural: String,

@@ -34,13 +34,13 @@ class MessageFormatterTest {
             " _7 ריבאונדים_",
             " _7 אסיסטים_",
             " _2 חטיפות_",
-            " _1 חסימה_",
+            " _חסימה_",
             " _9/21 מהשדה - 42.9%_",
             " _0/6 מהשלוש - 0%_",
             " _8/9 מהקו - 88.9%_",
             " _5 איבודים_",
             " _פלוס/מינוס 24+_",
-            " _מאזן פורטלנד: 12$R-${R}8_",
+            " _מאזן פורטלנד: 8$R-${R}12_",
         ).joinToString("\n")
         assertEquals(expected, msg(deni()))
     }
@@ -62,7 +62,7 @@ class MessageFormatterTest {
         assertEquals("פורטלנד - גולדן סטייט", lines[0])
         assertEquals("98$R-${R}104", lines[1])
         assertEquals(" _פלוס/מינוס 8-_", lines[lines.size - 2])
-        assertEquals(" _מאזן פורטלנד: 12$R-${R}9_", lines.last())
+        assertEquals(" _מאזן פורטלנד: 9$R-${R}12_", lines.last())
     }
 
     // ---- DNP --------------------------------------------------------------------------------
@@ -84,7 +84,7 @@ class MessageFormatterTest {
         val m = msg(deni(min = 12, pts = 0, reb = 0, ast = 0, stl = 0, blk = 0, fgm = 0, fga = 0, tpm = 0, tpa = 0,
             ftm = 0, fta = 0, tov = 0, pm = 0))
         val body = m.split("\n").drop(4)
-        assertEquals(listOf(" _12 דקות_", " _0 נקודות_", " _מאזן פורטלנד: 12$R-${R}8_"), body)
+        assertEquals(listOf(" _12 דקות_", " _0 נקודות_", " _מאזן פורטלנד: 8$R-${R}12_"), body)
     }
 
     // ---- singular forms ---------------------------------------------------------------------
@@ -94,8 +94,8 @@ class MessageFormatterTest {
             tpa = 0, ftm = 1, fta = 1, pm = 1))
         val body = m.split("\n").drop(4)
         assertEquals(
-            listOf(" _1 דקה_", " _1 נקודה_", " _1 ריבאונד_", " _1 אסיסט_", " _1 חטיפה_", " _1 חסימה_",
-                " _1/1 מהקו - 100%_", " _1 איבוד_", " _פלוס/מינוס 1+_", " _מאזן פורטלנד: 12$R-${R}8_"),
+            listOf(" _דקה_", " _נקודה_", " _ריבאונד_", " _אסיסט_", " _חטיפה_", " _חסימה_",
+                " _1/1 מהקו - 100%_", " _איבוד_", " _פלוס/מינוס 1+_", " _מאזן פורטלנד: 8$R-${R}12_"),
             body)
     }
 
@@ -152,7 +152,7 @@ class MessageFormatterTest {
         // equal to the season high but below career high -> no mark
         assertEquals(true, m.contains(" _9 אסיסטים_"))
         assertEquals(true, m.contains(" _3 חטיפות_"))
-        assertEquals(true, m.contains(" _1 חסימה_"))
+        assertEquals(true, m.contains(" _חסימה_"))
     }
 
     @Test
