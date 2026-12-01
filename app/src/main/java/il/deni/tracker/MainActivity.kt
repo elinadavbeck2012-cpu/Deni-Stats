@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_GAME_ID = "gameId"
         const val EXTRA_NEWS_ID = "newsId"
-        fun routeOf(i: Intent?): String? = i?.getStringExtra(EXTRA_NEWS_ID)?.let { "news/$it" } ?: i?.getStringExtra(EXTRA_GAME_ID)?.let { "game/$it" }
+        const val EXTRA_GAMEDAY_ID = "gamedayId"
+        fun routeOf(i: Intent?): String? = i?.getStringExtra(EXTRA_GAMEDAY_ID)?.let { "gameday/$it" } ?: i?.getStringExtra(EXTRA_NEWS_ID)?.let { "news/$it" } ?: i?.getStringExtra(EXTRA_GAME_ID)?.let { "game/$it" }
     }
 
     private val vm: MainViewModel by viewModels()
@@ -93,19 +94,23 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
     Scaffold(contentWindowInsets = WindowInsets.statusBars) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
-                composable("home") { HomeScreen(vm, onOpenNews = { nav.navigate("news/$it") }) { nav.navigate("game/$it") } }
-                composable("schedule") { ScheduleScreen(vm) { nav.navigate("game/$it") } }
+                composable("home") { HomeScreen(vm, onOpenNews = { nav.navigate("news/$it") }, onOpenGameDay = { nav.navigate("gameday/$it") }) { nav.navigate("game/$it") } }
+                composable("schedule") { ScheduleScreen(vm, onOpenGameDay = { nav.navigate("gameday/$it") }) { nav.navigate("game/$it") } }
                 composable("averages") { AveragesScreen(vm) }
                 composable("standings") { StandingsScreen(vm) }
                 composable("settings") { SettingsScreen(vm) { nav.navigate(it) } }
                 composable("settings/message") { MessageSettingsScreen(vm) { nav.popBackStack() } }
                 composable("settings/news") { NewsSettingsScreen(vm) { nav.popBackStack() } }
+                composable("settings/gameday") { GameDaySettingsScreen(vm, { nav.popBackStack() }) { nav.navigate("settings/image") } }
+                composable("gameday/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                    GameDayScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
+                }
                 composable("settings/image") { ImageSettingsScreen(vm) { nav.popBackStack() } }
                 composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
                     NewsDetailScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
                 }
                 composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
-                    GameScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
+                    GameScreen(vm, e.arguments!!.getString("id")!!, onGameDay = { nav.navigate("gameday/$it") }) { nav.popBackStack() }
                 }
             }
             FloatingNavBar(

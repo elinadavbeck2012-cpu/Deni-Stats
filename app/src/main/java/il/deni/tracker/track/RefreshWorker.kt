@@ -43,6 +43,7 @@ suspend fun refreshEverything(c: il.deni.tracker.AppContainer) {
     runCatching { repo.refreshIdentity() }          // trade? new team becomes "his team"
     val schedule = repo.refreshSchedule()           // postponements / time changes
     c.alarms.rescheduleTipOffs(schedule)
+    c.alarms.rescheduleGameDay(schedule, repo.gameDaySettings())
     runCatching { repo.refreshCareer() }
     runCatching { repo.refreshAverages() }
     runCatching { repo.refreshStandings() }

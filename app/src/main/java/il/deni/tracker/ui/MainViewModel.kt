@@ -61,6 +61,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { modelBusy.value = true; modelReady.value = c.translator.downloadModel(); modelBusy.value = false }
     }
 
+    // ---- game day ----
+    private val _gameDay = MutableStateFlow(il.deni.tracker.gameday.GameDaySettings())
+    val gameDay: StateFlow<il.deni.tracker.gameday.GameDaySettings> = _gameDay
+    private var gameDayEdited = false
+    init { viewModelScope.launch { val g = repo.gameDaySettings(); if (!gameDayEdited) _gameDay.value = g } }
+    fun saveGameDay(g: il.deni.tracker.gameday.GameDaySettings) {
+        gameDayEdited = true
+        _gameDay.value = g
+        viewModelScope.launch {
+            repo.saveGameDaySettings(g)
+            c.alarms.rescheduleGameDay(repo.cachedSchedule(), g)
+        }
+    }
+    val gameDayImage get() = c.gameDayImage
+    suspend fun renderGameDay(game: GameSummary): java.io.File {
+        val me = repo.ensureIdentity()
+        val code = me.team.code.takeIf { game.involves(it) } ?: game.home.team.code
+        return c.gameDayImage.render(game, code, me.team.espnId, me.espnId, _gameDay.value, _newsSettings.value.image)
+    }
+
     val refreshing = MutableStateFlow(false)
     /** non-null while the last refresh failed (offline etc.): the UI shows cached data + "last updated". */
     val offlineError = MutableStateFlow<String?>(null)

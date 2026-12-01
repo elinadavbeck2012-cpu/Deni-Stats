@@ -214,3 +214,49 @@ class NewsPollingTest {
         assertTrue("Lakers/Spurs report is not about Deni or Portland", r.pollNews().isEmpty())
     }
 }
+
+class GameDayTest {
+    private fun game(start: String, home: Boolean = true, stage: il.deni.tracker.domain.Stage = il.deni.tracker.domain.Stage.REGULAR) =
+        il.deni.tracker.domain.GameSummary(
+            "g1", il.deni.tracker.domain.Time.parseIso(start), il.deni.tracker.domain.GameStatus.SCHEDULED,
+            home = il.deni.tracker.domain.Side(il.deni.tracker.domain.TeamRef(if (home) "POR" else "GSW")),
+            away = il.deni.tracker.domain.Side(il.deni.tracker.domain.TeamRef(if (home) "GSW" else "POR")), stage = stage,
+        )
+
+    @Test fun logoUrlsUseEspnsAbbreviations() {
+        assertEquals("https://a.espncdn.com/i/teamlogos/nba/500-dark/por.png", il.deni.tracker.gameday.TeamLogos.candidates("POR")[0])
+        assertEquals("https://a.espncdn.com/i/teamlogos/nba/500/gs.png", il.deni.tracker.gameday.TeamLogos.candidates("GSW")[1])
+        assertTrue(il.deni.tracker.gameday.TeamLogos.candidates("UTA")[0].endsWith("/utah.png"))
+        assertTrue(il.deni.tracker.gameday.TeamLogos.candidates("NOP")[0].endsWith("/no.png"))
+    }
+
+    @Test fun picksNewestRealPhotoOfDeniFromTeamNews() {
+        val r = il.deni.tracker.gameday.DeniPhoto.pick(il.deni.tracker.data.parse(Fx.text("espn_team_news_por.json")), "4683021")
+        // newest Deni-tagged article with a photo = "Avdija suffers quad contusion in win" (Getty, 1296x729)
+        assertTrue(r.photoUrls.first().contains("r1753353_1296x729_16-9.jpg"))
+        assertTrue(r.photoUrls.size >= 2) // an older Deni photo is the fallback
+        assertEquals("https://a.espncdn.com/i/headshots/nba/players/full/4683021.png", r.headshotUrl)
+        assertTrue(il.deni.tracker.gameday.DeniPhoto.pick(il.deni.tracker.data.parse(Fx.text("espn_team_news_por.json")), "999").photoUrls.isEmpty())
+    }
+
+    @Test fun messageForAHomeGameInIsraelTime() {
+        val m = il.deni.tracker.gameday.GameDayMessage.format(game("2026-12-03T03:00Z"), "POR", il.deni.tracker.gameday.GameDaySettings())
+        val l = m.split("\n")
+        assertEquals("*גיים דיי🏀🇮🇱:*", l[0]); assertEquals("פורטלנד - גולדן סטייט", l[1])
+        assertEquals("🕒 05:00 (שעון ישראל)", l[3]) // 03:00 UTC = 05:00 in Israel (winter, UTC+2)
+        assertEquals("🏠 משחק בית", l[4]); assertEquals(5, l.size)
+    }
+
+    @Test fun awayGameAndCupStage() {
+        val m = il.deni.tracker.gameday.GameDayMessage.format(game("2026-12-06T03:00Z", home = false, stage = il.deni.tracker.domain.Stage.CUP), "POR", il.deni.tracker.gameday.GameDaySettings())
+        assertTrue(m.contains("✈️ משחק חוץ")); assertTrue(m.contains("🏆 גביע ה-NBA"))
+        assertEquals("פורטלנד נגד גולדן סטייט · 05:00 (שעון ישראל)", il.deni.tracker.gameday.GameDayMessage.notificationText(game("2026-12-06T03:00Z", home = false), "POR"))
+    }
+
+    @Test fun defaultsMatchTheRequest() {
+        val s = il.deni.tracker.gameday.GameDaySettings()
+        assertEquals(6 * 60 + 5, s.leadMinutes) // 6 hours and 5 minutes before the game
+        assertEquals("GAME DAY", s.imageLabel)
+        assertTrue(il.deni.tracker.gameday.GameDayLayout.panelBottom(14) < 0.86f) // panel never overlaps the banner
+    }
+}

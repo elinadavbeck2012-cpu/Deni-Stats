@@ -35,6 +35,7 @@ class Repository(
         const val KEY_NEWS = "news_items"
         const val KEY_NEWS_SEEN = "news_seen"
         const val KEY_NEWS_SETTINGS = "news_settings"
+        const val KEY_GAMEDAY = "gameday_settings"
         fun gameKey(id: String) = "game:$id"
         fun messageKey(id: String) = "message:$id"
     }
@@ -227,6 +228,11 @@ class Repository(
     fun styleFlow(): Flow<MessageStyle> = flow<MessageStyle>(KEY_STYLE).map { it?.value ?: MessageStyle.CLASSIC }
     suspend fun currentStyle(): MessageStyle = read<MessageStyle>(KEY_STYLE)?.value ?: MessageStyle.CLASSIC
     suspend fun saveStyle(style: MessageStyle) = put(KEY_STYLE, style)
+
+    // ---- game day -----------------------------------------------------------------------------------
+
+    suspend fun gameDaySettings(): il.deni.tracker.gameday.GameDaySettings = read<il.deni.tracker.gameday.GameDaySettings>(KEY_GAMEDAY)?.value ?: il.deni.tracker.gameday.GameDaySettings()
+    suspend fun saveGameDaySettings(s: il.deni.tracker.gameday.GameDaySettings) = put(KEY_GAMEDAY, s)
 
     // ---- Shams reports (ESPN) ---------------------------------------------------------------------
 

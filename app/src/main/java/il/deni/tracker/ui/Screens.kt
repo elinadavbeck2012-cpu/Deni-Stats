@@ -38,7 +38,7 @@ fun OfflineBanner(error: String?, updatedAt: Long?) {
 // ================================ Home ================================================================
 
 @Composable
-fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGame: (String) -> Unit) {
+fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGameDay: (String) -> Unit = {}, onOpenGame: (String) -> Unit) {
     val identity by vm.identity.collectAsState()
     val schedule by vm.schedule.collectAsState()
     val err by vm.offlineError.collectAsState()
@@ -73,7 +73,7 @@ fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGame:
             }
             return@LazyColumn
         }
-        if (next != null) item { NextGameCard(vm, next, me.team.code, onOpenGame) }
+        if (next != null) item { NextGameCard(vm, next, me.team.code, onOpenGame, onOpenGameDay) }
         else item { Text("אין משחקים קרובים בלוח", Modifier.padding(vertical = 24.dp)) }
         if (last != null) {
             item { SectionTitle("הסטטיסטיקה מהמשחק האחרון") }
@@ -128,7 +128,7 @@ private fun LastGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOp
 }
 
 @Composable
-private fun NextGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOpen: (String) -> Unit) {
+private fun NextGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOpen: (String) -> Unit, onGameDay: (String) -> Unit) {
     val opp = g.opponentOf(myCode) ?: g.away
     val home = g.home.team.code == myCode
     Card(Modifier.fillMaxWidth().clickable { onOpen(g.id) }) {
@@ -139,6 +139,7 @@ private fun NextGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOp
             Text(if (home) "משחק בית" else "משחק חוץ", style = MaterialTheme.typography.bodyMedium)
             StageChip(g.stage, g.stageNote)
             Text("${Time.day(g.startUtcMs)} · ${Time.hour(g.startUtcMs)} (שעון ישראל)", style = MaterialTheme.typography.titleMedium)
+            if (g.status == GameStatus.SCHEDULED) OutlinedButton(onClick = { onGameDay(g.id) }, modifier = Modifier.padding(top = 8.dp)) { Text("🏀 גיים דיי: תמונה והודעה") }
             if (g.status == GameStatus.LIVE) {
                 val mine = g.side(myCode)!!
                 Spacer(Modifier.height(8.dp))
@@ -189,7 +190,7 @@ private fun BatteryHint() {
 // ================================ Game (live + finished) ====================================================
 
 @Composable
-fun GameScreen(vm: MainViewModel, gameId: String, onBack: () -> Unit) {
+fun GameScreen(vm: MainViewModel, gameId: String, onGameDay: (String) -> Unit = {}, onBack: () -> Unit) {
     val cached by remember(gameId) { vm.game(gameId) }.collectAsState(null)
     val schedule by vm.schedule.collectAsState()
     val identity by vm.identity.collectAsState()
@@ -214,6 +215,9 @@ fun GameScreen(vm: MainViewModel, gameId: String, onBack: () -> Unit) {
         }
         if (summary.status == GameStatus.LIVE) {
             item { Spacer(Modifier.height(12.dp)); OnCourtBanner(deni, detail?.onCourtMethod ?: OnCourtMethod.UNKNOWN) }
+        }
+        if (summary.status == GameStatus.SCHEDULED) {
+            item { Button(onClick = { onGameDay(summary.id) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("🏀 גיים דיי: תמונה והודעה") } }
         }
         if (detail == null) {
             item { Text(if (summary.status == GameStatus.SCHEDULED) "המשחק עוד לא התחיל" else "טוען נתוני משחק…", Modifier.padding(vertical = 24.dp)) }
@@ -278,7 +282,7 @@ private fun MessageCard(vm: MainViewModel, detail: GameDetail) {
 // ================================ Schedule ====================================================================
 
 @Composable
-fun ScheduleScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
+fun ScheduleScreen(vm: MainViewModel, onOpenGameDay: (String) -> Unit = {}, onOpenGame: (String) -> Unit) {
     val schedule by vm.schedule.collectAsState()
     val identity by vm.identity.collectAsState()
     val career by vm.career.collectAsState()
@@ -329,7 +333,7 @@ fun ScheduleScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
                     seasonKnown -> "לא שיחק"
                     else -> null
                 }
-                GameRow(e, me.team.code, deniText, onClick = { onOpenGame(e.id) })
+                GameRow(e, me.team.code, deniText, onGameDay = { onOpenGameDay(e.id) }, onClick = { onOpenGame(e.id) })
             } else {
                 SectionTitle((e as Pair<*, *>).first as String)
             }
@@ -338,7 +342,7 @@ fun ScheduleScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
 }
 
 @Composable
-fun GameRow(g: GameSummary, myCode: String, deniText: String?, onClick: () -> Unit) {
+fun GameRow(g: GameSummary, myCode: String, deniText: String?, onGameDay: (() -> Unit)? = null, onClick: () -> Unit) {
     val mine = g.side(myCode) ?: g.home
     val opp = g.opponentOf(mine.team.code) ?: g.away
     val home = g.home.team.code == mine.team.code
@@ -353,6 +357,7 @@ fun GameRow(g: GameSummary, myCode: String, deniText: String?, onClick: () -> Un
                 )
                 StageChip(g.stage, g.stageNote)
                 if (deniText != null) Text("דני: $deniText", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                if (onGameDay != null && g.status == GameStatus.SCHEDULED) TextButton(onClick = onGameDay, contentPadding = PaddingValues(0.dp)) { Text("🏀 גיים דיי (תמונה + הודעה)") }
             }
             when (g.status) {
                 GameStatus.FINAL -> {

@@ -15,6 +15,7 @@ class AlarmScheduler(private val ctx: Context) {
     companion object {
         const val ACTION_TIPOFF = "il.deni.tracker.TIPOFF"
         const val ACTION_RECHECK = "il.deni.tracker.RECHECK"
+        const val ACTION_GAMEDAY = "il.deni.tracker.GAMEDAY"
         const val EXTRA_GAME = "gameId"
         private const val HORIZON_MS = 21L * 24 * 3600_000
         private const val LATE_JOIN_MS = 4L * 3600_000
@@ -55,8 +56,25 @@ class AlarmScheduler(private val ctx: Context) {
         prefs.edit().putStringSet("tipoffs", ids).apply()
     }
 
+    /** "Game day" notification: one exact alarm per upcoming game, [leadMinutes] before tip-off (6 h 5 min by default). */
+    fun rescheduleGameDay(games: List<GameSummary>, s: il.deni.tracker.gameday.GameDaySettings, nowMs: Long = System.currentTimeMillis()) {
+        prefs.getStringSet("gameday", emptySet())!!.forEach { id ->
+            // cancel with an identical PendingIntent (same action, request code and flags as when it was set)
+            pi(ACTION_GAMEDAY, GameDayReceiver::class.java, id, PendingIntent.FLAG_UPDATE_CURRENT)?.let { am.cancel(it); it.cancel() }
+        }
+        val ids = HashSet<String>()
+        if (s.enabled) for (g in games) {
+            val fire = g.startUtcMs - s.leadMinutes * 60_000L
+            if (g.status == GameStatus.SCHEDULED && fire > nowMs && g.startUtcMs - nowMs < HORIZON_MS) {
+                setExact(fire, pi(ACTION_GAMEDAY, GameDayReceiver::class.java, g.id, PendingIntent.FLAG_UPDATE_CURRENT)!!)
+                ids += g.id
+            }
+        }
+        prefs.edit().putStringSet("gameday", ids).apply()
+    }
+
     private fun cancelTipOff(gameId: String) {
-        pi(ACTION_TIPOFF, TipOffReceiver::class.java, gameId, PendingIntent.FLAG_NO_CREATE)?.let { am.cancel(it); it.cancel() }
+        pi(ACTION_TIPOFF, TipOffReceiver::class.java, gameId, PendingIntent.FLAG_UPDATE_CURRENT)?.let { am.cancel(it); it.cancel() }
     }
 
     /** Re-check a finished game later: ESPN sometimes corrects box-score stats after the game. */

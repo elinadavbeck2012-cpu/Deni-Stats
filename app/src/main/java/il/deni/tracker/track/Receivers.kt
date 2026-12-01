@@ -35,6 +35,7 @@ class BootReceiver : BroadcastReceiver() {
                 }
                 RefreshWorker.enqueueDaily(context)
                 il.deni.tracker.news.NewsScheduler.apply(context, app.container.repo.newsSettings())
+                app.container.alarms.rescheduleGameDay(app.container.repo.cachedSchedule(), app.container.repo.gameDaySettings())
                 RefreshWorker.runNow(context) // fresh schedule as soon as the network is up
             } catch (e: Exception) {
                 Log.e("Deni", "boot reschedule failed", e)
@@ -69,6 +70,29 @@ class RecheckReceiver : BroadcastReceiver() {
                 }
             } catch (e: Exception) {
                 Log.w("Deni", "recheck failed: $e")
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+/** Fires [GameDaySettings.leadMinutes] before tip-off: posts the "game day" notification. */
+class GameDayReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(AlarmScheduler.EXTRA_GAME) ?: return
+        val c = (context.applicationContext as DeniApp).container
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                withTimeout(8_000) {
+                    val game = c.repo.gameSummary(id) ?: return@withTimeout
+                    if (!c.repo.gameDaySettings().enabled || game.status != il.deni.tracker.domain.GameStatus.SCHEDULED) return@withTimeout
+                    val me = c.repo.cachedIdentity()
+                    c.notifier.gameDay(game, me?.team?.code?.takeIf { game.involves(it) } ?: game.home.team.code)
+                }
+            } catch (e: Exception) {
+                Log.w("Deni", "game day notification failed: $e")
             } finally {
                 pending.finish()
             }

@@ -18,6 +18,7 @@ class ShareActivity : ComponentActivity() {
     companion object {
         const val EXTRA_GAME_ID = "gameId"
         const val EXTRA_NEWS_ID = "newsId"
+        const val EXTRA_GAMEDAY_ID = "gamedayId"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,6 +28,21 @@ class ShareActivity : ComponentActivity() {
         lifecycleScope.launch {
             val container = (application as DeniApp).container
             val repo = container.repo
+            val gameDayId = intent.getStringExtra(EXTRA_GAMEDAY_ID)
+            if (gameDayId != null) {
+                // game day: the graphic + the message together
+                val game = repo.gameSummary(gameDayId)
+                val me = repo.cachedIdentity()
+                if (game == null || me == null) Toast.makeText(this@ShareActivity, "המשחק לא נמצא", Toast.LENGTH_SHORT).show()
+                else {
+                    val code = me.team.code.takeIf { game.involves(it) } ?: game.home.team.code
+                    val gd = repo.gameDaySettings()
+                    val file = container.gameDayImage.render(game, code, me.team.espnId, me.espnId, gd, repo.newsSettings().image)
+                    WhatsAppShare.sendImage(this@ShareActivity, container.newsImage.uriFor(file), il.deni.tracker.gameday.GameDayMessage.format(game, code, gd))
+                    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(gameDayId.hashCode() + 11)
+                }
+                finish(); return@launch
+            }
             if (newsId != null) {
                 // a Shams report: image (with the banner template) + text together
                 val item = repo.newsItems().firstOrNull { it.id == newsId }

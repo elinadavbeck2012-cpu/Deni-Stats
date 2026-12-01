@@ -79,6 +79,8 @@ fun SettingsScreen(vm: MainViewModel, onOpen: (String) -> Unit) {
             val styleName = MessageStyles.byId(style.presetId)?.name ?: "מותאם אישית"
             NavCard("עיצוב הודעת המשחק", "עכשיו: $styleName") { onOpen("settings/message") }
             NavCard("דיווחי שאמז צ'רניה", if (news.enabled) "פעיל · בדיקה כל ${news.intervalMin} דק׳" else "כבוי") { onOpen("settings/news") }
+            val gd by vm.gameDay.collectAsState()
+            NavCard("גיים דיי (הודעה + תמונה לפני משחק)", if (gd.enabled) "התראה ${leadLabel(gd.leadMinutes)} לפני המשחק" else "כבוי") { onOpen("settings/gameday") }
             NavCard("תבנית התמונה (באנר)", "\"${news.image.bannerText}\"") { onOpen("settings/image") }
         }
         item {
@@ -199,6 +201,60 @@ fun NewsSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             Text("(דוגמה בלבד)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
         },
     ) { NewsControls(vm) }
+}
+
+// ================================ game day ====================================================
+
+internal fun leadLabel(min: Int): String {
+    val h = min / 60; val m = min % 60
+    return when { h == 0 -> "$m דק׳"; m == 0 -> "$h שעות"; else -> "$h שעות ו-$m דק׳" }
+}
+
+@Composable
+fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSettings: () -> Unit) {
+    val g by vm.gameDay.collectAsState()
+    val news by vm.newsSettings.collectAsState()
+    var showImage by remember { mutableStateOf(true) }
+    val bitmap = remember(g, news.image) { vm.gameDayImage.preview(g, news.image).asImageBitmap() }
+    val sampleGame = remember {
+        GameSummary("sample", Time.parseIso("2026-12-03T03:00Z"), GameStatus.SCHEDULED,
+            home = Side(TeamRef("POR")), away = Side(TeamRef("GSW")))
+    }
+    PinnedPreviewScreen(
+        title = "גיים דיי", onBack = onBack,
+        previewSwitcher = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = showImage, onClick = { showImage = true }, label = { Text("התמונה") })
+                FilterChip(selected = !showImage, onClick = { showImage = false }, label = { Text("ההודעה והתראה") })
+            }
+        },
+        preview = {
+            if (showImage) {
+                Image(bitmap, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
+                Text("(דוגמה: ברקע תופיע תמונה עדכנית של דני, והסמלים האמיתיים של הקבוצות)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            } else {
+                Text(il.deni.tracker.gameday.GameDayMessage.format(sampleGame, "POR", g), style = MaterialTheme.typography.bodyLarge)
+                Card(Modifier.padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("🔴 דני אבדיה · ${if (g.enabled) "${leadLabel(g.leadMinutes)} לפני" else "כבוי"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("יום משחק 🏀🇮🇱", fontWeight = FontWeight.Bold)
+                        Text(il.deni.tracker.gameday.GameDayMessage.notificationText(sampleGame, "POR"))
+                        Text("שלח לערוץ", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+                Text("(דוגמה בלבד)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        },
+    ) {
+        SwitchRow("התראת גיים דיי לפני כל משחק", g.enabled) { v -> vm.saveGameDay(g.copy(enabled = v)) }
+        ChoiceRow("כמה זמן לפני המשחק", listOf(365, 180, 120, 60, 30), g.leadMinutes, { leadLabel(it) }) { m -> vm.saveGameDay(g.copy(leadMinutes = m)) }
+        Text("ברירת המחדל: 6 שעות ו-5 דקות לפני תחילת המשחק.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SwitchRow("תמונה עדכנית של דני ברקע (אחרת: רקע חלק)", g.useDeniPhoto) { v -> vm.saveGameDay(g.copy(useDeniPhoto = v)) }
+        OutlinedTextField(g.messageHeader, { v -> vm.saveGameDay(g.copy(messageHeader = v)) }, label = { Text("כותרת ההודעה (בין כוכביות)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+        OutlinedTextField(g.imageLabel, { v -> vm.saveGameDay(g.copy(imageLabel = v)) }, label = { Text("הכיתוב בתמונה") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+        OutlinedButton(onClick = onOpenImageSettings, modifier = Modifier.padding(top = 8.dp)) { Text("צבעי הבאנר והטקסט: תבנית התמונה ›") }
+        TextButton(onClick = { vm.saveGameDay(il.deni.tracker.gameday.GameDaySettings()) }) { Text("איפוס") }
+    }
 }
 
 // ================================ image template ====================================================

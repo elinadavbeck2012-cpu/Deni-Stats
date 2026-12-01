@@ -69,6 +69,7 @@
             android:foregroundServiceType="dataSync" />
 
         <receiver android:name=".track.TipOffReceiver" android:exported="false" />
+        <receiver android:name=".track.GameDayReceiver" android:exported="false" />
         <receiver android:name=".track.RecheckReceiver" android:exported="false" />
         <receiver
             android:name=".track.BootReceiver"

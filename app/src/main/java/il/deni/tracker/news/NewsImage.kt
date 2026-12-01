@@ -45,6 +45,37 @@ object CleanGeometry {
     }
 }
 
+
+/** The banner strip (+ optional dark gradient behind it) on any canvas; shared by news and game-day images. */
+internal fun drawBanner(c: Canvas, w: Int, h: Int, style: ImageStyle) {
+        val box = BannerGeometry.box(h, style)
+        val top = style.position == BannerPosition.TOP
+        if (style.darkGradient) {
+            val g = Paint()
+            val gTop = if (top) 0f else h - box.height * 3.2f
+            val gBottom = if (top) box.height * 3.2f else h.toFloat()
+            g.shader = if (top) LinearGradient(0f, gTop, 0f, gBottom, 0xCC000000.toInt(), 0x00000000, Shader.TileMode.CLAMP)
+            else LinearGradient(0f, gTop, 0f, gBottom, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP)
+            c.drawRect(0f, gTop.coerceAtLeast(0f), w.toFloat(), gBottom.coerceAtMost(h.toFloat()), g)
+        }
+        val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.bannerColor.toInt() }
+        c.drawRect(0f, box.top, w.toFloat(), box.top + box.height, bar)
+        if (style.accentStripe) {
+            val stripe = Paint().apply { color = 0xFFFFFFFF.toInt() }
+            val t = h * 0.006f
+            val y = if (top) box.top + box.height else box.top - t
+            c.drawRect(0f, y, w.toFloat(), y + t, stripe)
+        }
+        val text = style.bannerText.uppercase()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = style.textColor.toInt(); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            letterSpacing = 0.06f; textAlign = Paint.Align.CENTER
+        }
+        paint.textSize = BannerGeometry.fitTextSize(box.height * 0.52f, w * 0.9f) { s -> paint.textSize = s; paint.measureText(text) }
+        val fm = paint.fontMetrics
+        c.drawText(text, w / 2f, box.top + box.height / 2f - (fm.ascent + fm.descent) / 2f, paint)
+}
+
 /** Downloads the story photo and stamps the fixed banner template ("DENI AVDIJA|EB") on it. */
 class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkHttpClient()) {
 
@@ -138,32 +169,7 @@ class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkH
         val c = Canvas(out)
         c.drawBitmap(src, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
 
-        val box = BannerGeometry.box(h, style)
-        val top = style.position == BannerPosition.TOP
-        if (style.darkGradient) {
-            val g = Paint()
-            val gTop = if (top) 0f else h - box.height * 3.2f
-            val gBottom = if (top) box.height * 3.2f else h.toFloat()
-            g.shader = if (top) LinearGradient(0f, gTop, 0f, gBottom, 0xCC000000.toInt(), 0x00000000, Shader.TileMode.CLAMP)
-            else LinearGradient(0f, gTop, 0f, gBottom, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP)
-            c.drawRect(0f, gTop.coerceAtLeast(0f), w.toFloat(), gBottom.coerceAtMost(h.toFloat()), g)
-        }
-        val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.bannerColor.toInt() }
-        c.drawRect(0f, box.top, w.toFloat(), box.top + box.height, bar)
-        if (style.accentStripe) {
-            val stripe = Paint().apply { color = 0xFFFFFFFF.toInt() }
-            val t = h * 0.006f
-            val y = if (top) box.top + box.height else box.top - t
-            c.drawRect(0f, y, w.toFloat(), y + t, stripe)
-        }
-        val text = style.bannerText.uppercase()
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = style.textColor.toInt(); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 0.06f; textAlign = Paint.Align.CENTER
-        }
-        paint.textSize = BannerGeometry.fitTextSize(box.height * 0.52f, w * 0.9f) { s -> paint.textSize = s; paint.measureText(text) }
-        val fm = paint.fontMetrics
-        c.drawText(text, w / 2f, box.top + box.height / 2f - (fm.ascent + fm.descent) / 2f, paint)
+        drawBanner(c, w, h, style)
         return out
     }
 

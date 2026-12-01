@@ -92,6 +92,23 @@ class Notifier(private val ctx: Context) {
     fun gamePostponed(gameId: String, teamHe: String, opponentHe: String) =
         post(gameId.hashCode() + 4, event(gameId, "המשחק נדחה: $teamHe נגד $opponentHe"))
 
+    /** "Game day": tap = the game-day graphic in the app; the action sends image + text to the channel. */
+    fun gameDay(game: GameSummary, myCode: String) {
+        val open = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(MainActivity.EXTRA_GAMEDAY_ID, game.id)
+        val share = Intent(ctx, ShareActivity::class.java).putExtra(ShareActivity.EXTRA_GAMEDAY_ID, game.id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        val code = game.id.hashCode() + 11
+        val n = NotificationCompat.Builder(ctx, CH_EVENTS)
+            .setSmallIcon(R.drawable.ic_launcher).setContentTitle("יום משחק 🏀🇮🇱")
+            .setContentText(il.deni.tracker.gameday.GameDayMessage.notificationText(game, myCode))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(ctx, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .addAction(0, "שלח לערוץ", PendingIntent.getActivity(ctx, code + 1, share, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        post(code, n)
+    }
+
     /** A new Shams report: text in the notification, tap = open it in the app (copy / send to channel). */
     fun news(item: il.deni.tracker.news.NewsItem) {
         val title = if (item.kind == il.deni.tracker.news.NewsKind.TRADE) "טרייד בNBA 🚨" else "דיווח 🚨"
