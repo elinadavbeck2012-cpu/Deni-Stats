@@ -38,7 +38,7 @@ fun OfflineBanner(error: String?, updatedAt: Long?) {
 // ================================ Home ================================================================
 
 @Composable
-fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGameDay: (String) -> Unit = {}, onOpenGame: (String) -> Unit) {
+fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGameDay: (String) -> Unit = {}, onOpenUpdates: () -> Unit = {}, onOpenGame: (String) -> Unit) {
     val identity by vm.identity.collectAsState()
     val schedule by vm.schedule.collectAsState()
     val err by vm.offlineError.collectAsState()
@@ -50,7 +50,9 @@ fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGameD
     val next = live ?: games.firstOrNull { it.status == GameStatus.SCHEDULED }
     val last = games.lastOrNull { it.status == GameStatus.FINAL }
 
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
+    val homeState = rememberLazyListState()
+    LaunchedEffect(Unit) { vm.reselect.collect { if (it == "home") homeState.animateScrollToItem(0) } }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = homeState, contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -62,6 +64,15 @@ fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGameD
             }
             if (me != null) Text(TeamNames.he(me.team), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             OfflineBanner(err, schedule?.updatedAtMs)
+            val upd by vm.update.collectAsState()
+            (upd as? MainViewModel.UpdateUi.Available)?.let { u ->
+                Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable(onClick = onOpenUpdates), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("עדכון זמין: גרסה ${u.info.versionName} 🆕", fontWeight = FontWeight.Bold)
+                        Text("לחץ כדי להוריד ולהתקין", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
             BatteryHint()
         }
         if (me == null) {
@@ -304,6 +315,13 @@ fun ScheduleScreen(vm: MainViewModel, onOpenGameDay: (String) -> Unit = {}, onOp
     }
     val listState = rememberLazyListState()
     var scrolled by remember { mutableStateOf(false) }
+    suspend fun scrollToCurrentMonth() {
+        if (entries.isEmpty()) return
+        val nowKey = Time.israel(System.currentTimeMillis()).let { it.year * 100 + it.monthValue }
+        val idx = entries.indexOfFirst { e -> e is Pair<*, *> && Time.israel(e.second as Long).let { it.year * 100 + it.monthValue } >= nowKey }
+        listState.animateScrollToItem(if (idx >= 0) idx + 1 else entries.lastIndex.coerceAtLeast(0))
+    }
+    LaunchedEffect(Unit) { vm.reselect.collect { if (it == "schedule") scrollToCurrentMonth() } }
     LaunchedEffect(entries) {
         if (!scrolled && entries.isNotEmpty()) {
             // header of the current month (or the next month that has games); earlier months are above
@@ -416,7 +434,9 @@ fun StandingsScreen(vm: MainViewModel) {
     val west = all.firstOrNull { it.conference.startsWith("West", true) }
     val east = all.firstOrNull { it.conference.startsWith("East", true) }
     val myCode = identity?.value?.team?.code
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
+    val stState = rememberLazyListState()
+    LaunchedEffect(Unit) { vm.reselect.collect { if (it == "standings") stState.animateScrollToItem(0) } }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = stState, contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
         item {
             Text("טבלאות", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
             OfflineBanner(err, cached?.updatedAtMs)

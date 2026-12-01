@@ -29,6 +29,31 @@ object CleanGeometry {
 }
 
 
+/** Faint diagonal repetition of the banner text over the whole picture. */
+internal fun drawWatermark(c: Canvas, w: Int, h: Int, style: ImageStyle) {
+    if (!style.watermark) return
+    val text = style.bannerText.uppercase()
+    val a = (style.watermarkOpacity.coerceIn(2, 40) * 2.55f).toInt()
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(a, 255, 255, 255)
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textSize = w * 0.032f; letterSpacing = 0.14f; textAlign = Paint.Align.CENTER
+        setShadowLayer(w * 0.0025f, 0f, 0f, Color.argb((a * 0.8f).toInt(), 0, 0, 0))
+    }
+    val stepX = p.measureText(text) + w * 0.14f
+    val stepY = w * 0.14f
+    c.save()
+    c.rotate(-28f, w / 2f, h / 2f)
+    var row = 0
+    var y = -h * 0.6f
+    while (y < h * 1.6f) {
+        var x = -w * 0.6f - if (row % 2 == 0) 0f else stepX / 2
+        while (x < w * 1.6f) { c.drawText(text, x, y, p); x += stepX }
+        y += stepY; row++
+    }
+    c.restore()
+}
+
 /** The banner strip (+ optional dark gradient behind it) on any canvas; shared by news and game-day images. */
 internal fun drawBanner(c: Canvas, w: Int, h: Int, style: ImageStyle) {
         val box = BannerGeometry.box(h, style)
@@ -152,6 +177,7 @@ class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkH
         val c = Canvas(out)
         c.drawBitmap(src, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
 
+        drawWatermark(c, w, h, style)
         drawBanner(c, w, h, style)
         return out
     }

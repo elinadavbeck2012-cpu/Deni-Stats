@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import il.deni.tracker.domain.*
 import il.deni.tracker.gameday.*
 import il.deni.tracker.news.*
@@ -39,6 +42,9 @@ private fun preview(style: MessageStyle, played: Boolean = true) =
  * Every settings screen has the same layout: the live preview is PINNED at the top and the
  * controls scroll underneath, so you always see what each change does.
  */
+/** how tall the pinned preview may be: the whole preview is always visible, nothing to scroll */
+internal val LocalPreviewMaxHeight = compositionLocalOf { 300.dp }
+
 @Composable
 private fun PinnedPreviewScreen(
     title: String,
@@ -47,20 +53,36 @@ private fun PinnedPreviewScreen(
     preview: @Composable ColumnScope.() -> Unit,
     controls: @Composable ColumnScope.() -> Unit,
 ) {
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+    val maxPreview = screenH * 0.40f
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ חזרה") }
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
         }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(12.dp)) {
+            Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("תצוגה מקדימה חיה", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 previewSwitcher()
-                Column(Modifier.heightIn(max = 270.dp).verticalScroll(rememberScrollState())) { preview() }
+                CompositionLocalProvider(LocalPreviewMaxHeight provides maxPreview) { preview() }
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 110.dp)) { controls() }
     }
+}
+
+/** A whole image, scaled down to fit the preview area (no scrolling). */
+@Composable
+internal fun PreviewImage(bitmap: androidx.compose.ui.graphics.ImageBitmap) {
+    Image(bitmap, null, Modifier.heightIn(max = LocalPreviewMaxHeight.current).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Fit)
+}
+
+/** A message preview: long messages use a smaller font so the whole text is visible. */
+@Composable
+internal fun PreviewText(text: String) {
+    val lines = text.count { it == '\n' } + 1
+    val size = when { lines > 13 -> 11.sp; lines > 9 -> 13.sp; else -> 15.sp }
+    Text(text, fontSize = size, lineHeight = size * 1.25f, modifier = Modifier.fillMaxWidth())
 }
 
 // ================================ settings home ====================================================
@@ -70,7 +92,9 @@ fun SettingsScreen(vm: MainViewModel, onOpen: (String) -> Unit) {
     val style by vm.style.collectAsState()
     val news by vm.newsSettings.collectAsState()
     val ctx = LocalContext.current
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) { vm.reselect.collect { if (it == "settings") listState.animateScrollToItem(0) } }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = listState, contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
         item {
             Text("הגדרות ⚙️", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(8.dp))
@@ -82,11 +106,14 @@ fun SettingsScreen(vm: MainViewModel, onOpen: (String) -> Unit) {
             NavCard("דיווחי שאמז צ'רניה", if (news.enabled) "פעיל · בדיקה כל ${news.intervalMin} דק׳" else "כבוי") { onOpen("settings/news") }
             val gd by vm.gameDay.collectAsState()
             NavCard("גיים דיי (הודעה + תמונה לפני משחק)", if (gd.enabled) "התראה ${leadLabel(gd.leadMinutes)} לפני המשחק" else "כבוי") { onOpen("settings/gameday") }
+            val upd by vm.update.collectAsState()
+            NavCard("עדכוני האפליקציה והיסטוריית גרסאות",
+                "גרסה ${vm.installedVersion}" + if (upd is MainViewModel.UpdateUi.Available) " · עדכון זמין 🆕" else "") { onOpen("settings/updates") }
             NavCard("תבנית התמונה (באנר)", "\"${news.image.bannerText}\"") { onOpen("settings/image") }
         }
         item {
+            NavCard("בדיקת התראות 🔔", "שלח לעצמך התראה אמיתית מכל סוג, עם תוכן") { onOpen("settings/notifications") }
             SectionTitle("האפליקציה")
-            Button(onClick = { vm.testNotification() }, modifier = Modifier.fillMaxWidth()) { Text("שלח התראת בדיקה 🔔") }
             OutlinedButton(onClick = { vm.refreshAll(); Toast.makeText(ctx, "מרענן נתונים…", Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("רענן נתונים עכשיו") }
             Text("מקור נתונים אחרון: ${vm.repo.lastSourceUsed}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
             Text("גרסה 1.0 · כל השעות לפי שעון ישראל", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -103,6 +130,42 @@ private fun NavCard(title: String, subtitle: String, onClick: () -> Unit) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("›", style = MaterialTheme.typography.headlineMedium)
+        }
+    }
+}
+
+// ================================ notification tests ====================================================
+
+@Composable
+fun NotificationTestScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    fun send(kind: String) = vm.testNotification(kind) { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+    val items = listOf(
+        Triple("report", "🚨 דיווח של שאמז", "דיווח לדוגמה: דני אבדיה חתם על חוזה… לחיצה פותחת את מסך הדיווח."),
+        Triple("trade", "🔁 טרייד", "טרייד לדוגמה (הלייקרס והמאבריקס)."),
+        Triple("gameday", "🏀 גיים דיי", "לפי המשחק הבא בלוח. לחיצה פותחת את תמונת הגיים דיי."),
+        Triple("start", "▶️ תחילת משחק", "\"המשחק התחיל: …\" לפי המשחק הבא."),
+        Triple("end", "🏁 סוף משחק", "\"המשחק נגמר, ההודעה מוכנה\" לפי המשחק האחרון, עם כפתור שלח לערוץ."),
+        Triple("update", "🆕 עדכון זמין", "התראה לדוגמה על גרסה חדשה."),
+        Triple("plain", "🔔 התראה פשוטה", "לבדוק שהתראות בכלל מגיעות."),
+    )
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
+        item {
+            TextButton(onClick = onBack) { Text("‹ חזרה") }
+            Text("בדיקת התראות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            Text("כל כפתור שולח התראה אמיתית עם תוכן, בדיוק כמו שתקבל. אפשר ללחוץ עליה ולראות לאן היא מובילה.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+        }
+        items(items.size) { i ->
+            val (kind, title, desc) = items[i]
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(title, fontWeight = FontWeight.Bold)
+                        Text(desc, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Button(onClick = { send(kind) }) { Text("שלח") }
+                }
+            }
         }
     }
 }
@@ -127,7 +190,7 @@ fun MessageSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 FilterChip(selected = showDnp, onClick = { showDnp = true }, label = { Text("דני לא שיחק") })
             }
         },
-        preview = { Text(text, style = MaterialTheme.typography.bodyLarge) },
+        preview = { PreviewText(text) },
     ) {
         Text("בחר עיצוב מוכן, או התאם בעצמך. המספרים והכללים (הסתרת אפסים, צורת יחיד, מאזן, שיאים) נשארים תמיד אותו דבר.", style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -157,11 +220,11 @@ fun MessageSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 private val sampleReport = NewsItem(
     "s1", 0, "Sources: Deni Avdija signs", "Deni Avdija has agreed to a four-year, \$156 million contract extension with the Portland Trail Blazers.",
-    NewsKind.REPORT, "דני אבדיה חתם על חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס",
+    NewsKind.REPORT, "דני אבדיה חתם על חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס", teamCodes = listOf("POR"),
 )
 private val sampleTrade = NewsItem(
     "s2", 0, "Sources: Lakers acquire Doncic", "The Lakers and Mavericks have agreed to a trade that sends Luka Doncic to Los Angeles.",
-    NewsKind.TRADE, "הלייקרס והמאבריקס הסכימו על טרייד: לוקה דונציץ עובר ללייקרס",
+    NewsKind.TRADE, "הלייקרס והמאבריקס הסכימו על טרייד: לוקה דונציץ עובר ללייקרס", teamCodes = listOf("LAL", "DAL"),
 )
 
 @Composable
@@ -182,7 +245,7 @@ fun NewsSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         },
         preview = {
-            if (!asNotification) Text(NewsMessage.format(item, s), style = MaterialTheme.typography.bodyLarge)
+            if (!asNotification) PreviewText(NewsMessage.format(item, s))
             else {
                 // what the notification will look like
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -239,11 +302,11 @@ fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSett
         },
         preview = {
             if (showImage) {
-                Image(bitmap, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
+                PreviewImage(bitmap)
                 Text("(הסמלים האמיתיים נטענים מ-ESPN כשיוצרים את התמונה בפועל)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             } else {
                 val code = identity?.value?.team?.code ?: "POR"
-                Text(il.deni.tracker.gameday.GameDayMessage.format(sampleGame, code, g), style = MaterialTheme.typography.bodyLarge)
+                PreviewText(il.deni.tracker.gameday.GameDayMessage.format(sampleGame, code, g))
                 Card(Modifier.padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(12.dp)) {
                         Text("🔴 דני אבדיה · ${if (g.enabled) "${leadLabel(g.leadMinutes)} לפני" else "כבוי"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -315,7 +378,7 @@ fun ImageSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         },
         preview = {
-            Image(bitmap, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
+            PreviewImage(bitmap)
             Text("(דוגמה בלבד. הניקוי חל רק על תמונה שבוחרים מהגלריה)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
         },
     ) { ImageControls(vm) }

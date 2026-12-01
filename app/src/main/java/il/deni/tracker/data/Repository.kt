@@ -36,6 +36,7 @@ class Repository(
         const val KEY_NEWS_SEEN = "news_seen"
         const val KEY_NEWS_SETTINGS = "news_settings"
         const val KEY_GAMEDAY = "gameday_settings"
+        const val KEY_UPDATE = "update_settings"
         fun gameKey(id: String) = "game:$id"
         fun messageKey(id: String) = "message:$id"
     }
@@ -229,6 +230,11 @@ class Repository(
     suspend fun currentStyle(): MessageStyle = read<MessageStyle>(KEY_STYLE)?.value ?: MessageStyle.CLASSIC
     suspend fun saveStyle(style: MessageStyle) = put(KEY_STYLE, style)
 
+    // ---- app updates --------------------------------------------------------------------------------
+
+    suspend fun updateSettings(): il.deni.tracker.update.UpdateSettings = read<il.deni.tracker.update.UpdateSettings>(KEY_UPDATE)?.value ?: il.deni.tracker.update.UpdateSettings()
+    suspend fun saveUpdateSettings(s: il.deni.tracker.update.UpdateSettings) = put(KEY_UPDATE, s)
+
     // ---- game day -----------------------------------------------------------------------------------
 
     suspend fun gameDaySettings(): il.deni.tracker.gameday.GameDaySettings = read<il.deni.tracker.gameday.GameDaySettings>(KEY_GAMEDAY)?.value ?: il.deni.tracker.gameday.GameDaySettings()
@@ -241,6 +247,12 @@ class Repository(
     suspend fun newsSettings(): il.deni.tracker.news.NewsSettings = read<il.deni.tracker.news.NewsSettings>(KEY_NEWS_SETTINGS)?.value ?: il.deni.tracker.news.NewsSettings()
     suspend fun saveNewsSettings(s: il.deni.tracker.news.NewsSettings) = put(KEY_NEWS_SETTINGS, s)
     val translatorOrNull get() = translator
+
+    suspend fun setCustomMessage(id: String, text: String?) {
+        newsItems().firstOrNull { it.id == id }?.let { storeNews(it.copy(customMessage = text)) }
+    }
+
+    suspend fun saveNews(item: il.deni.tracker.news.NewsItem) = storeNews(item)
 
     private suspend fun storeNews(item: il.deni.tracker.news.NewsItem) {
         val list = newsItems().filter { it.id != item.id }

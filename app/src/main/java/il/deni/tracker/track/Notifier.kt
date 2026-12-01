@@ -50,7 +50,7 @@ class Notifier(private val ctx: Context) {
 
     fun liveNotification(gameId: String?, title: String, text: String): Notification =
         NotificationCompat.Builder(ctx, CH_LIVE)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_deni)
             .setContentTitle(title).setContentText(text)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -92,6 +92,19 @@ class Notifier(private val ctx: Context) {
     fun gamePostponed(gameId: String, teamHe: String, opponentHe: String) =
         post(gameId.hashCode() + 4, event(gameId, "המשחק נדחה: $teamHe נגד $opponentHe"))
 
+    /** A newer version of the app is available: tap opens the updates screen. */
+    fun updateAvailable(version: String) {
+        val open = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(MainActivity.EXTRA_ROUTE, "settings/updates")
+        val n = NotificationCompat.Builder(ctx, CH_EVENTS)
+            .setSmallIcon(R.drawable.ic_stat_deni).setContentTitle("עדכון זמין לאפליקציה 🆕")
+            .setContentText("גרסה $version מוכנה. לחץ כדי להוריד ולהתקין.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(ctx, 9001, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        post(9001, n)
+    }
+
     /** "Game day": tap = the game-day graphic in the app; the action sends image + text to the channel. */
     fun gameDay(game: GameSummary, myCode: String) {
         val open = Intent(ctx, MainActivity::class.java)
@@ -100,7 +113,7 @@ class Notifier(private val ctx: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         val code = game.id.hashCode() + 11
         val n = NotificationCompat.Builder(ctx, CH_EVENTS)
-            .setSmallIcon(R.drawable.ic_launcher).setContentTitle("יום משחק 🏀🇮🇱")
+            .setSmallIcon(R.drawable.ic_stat_deni).setContentTitle("יום משחק 🏀🇮🇱")
             .setContentText(il.deni.tracker.gameday.GameDayMessage.notificationText(game, myCode))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(ctx, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -119,7 +132,7 @@ class Notifier(private val ctx: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         val code = item.id.hashCode()
         val n = NotificationCompat.Builder(ctx, CH_NEWS)
-            .setSmallIcon(R.drawable.ic_launcher).setContentTitle(title).setContentText(body)
+            .setSmallIcon(R.drawable.ic_stat_deni).setContentTitle(title).setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(ctx, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
@@ -139,7 +152,7 @@ class Notifier(private val ctx: Context) {
 
     private fun event(gameId: String?, text: String, withShare: Boolean = false): Notification =
         NotificationCompat.Builder(ctx, CH_EVENTS)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_deni)
             .setContentTitle("דני אבדיה").setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
             .setContentIntent(openGame(gameId))

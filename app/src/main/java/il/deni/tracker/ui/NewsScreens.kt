@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import il.deni.tracker.domain.Time
 import il.deni.tracker.news.*
 import il.deni.tracker.track.WhatsAppShare
@@ -36,7 +37,7 @@ private fun kindLabel(k: NewsKind) = if (k == NewsKind.TRADE) "טרייד 🚨" 
 /** Latest Shams reports on the home screen. */
 @Composable
 fun NewsHomeSection(vm: MainViewModel, onOpen: (String) -> Unit) {
-    val items by vm.news.collectAsState()
+    val items = vm.news.collectAsState().value.filter { !it.id.startsWith("test-") }
     val settings by vm.newsSettings.collectAsState()
     SectionTitle("דיווחי שאמז 🚨")
     if (!settings.enabled) { Text("ההתראות על דיווחים כבויות (הגדרות)", style = MaterialTheme.typography.bodyMedium); return }
@@ -77,14 +78,24 @@ fun NewsDetailScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
         item { TextButton(onClick = onBack) { Text("‹ חזרה") } }
         if (item == null) { item { Text("הדיווח לא נמצא") }; return@LazyColumn }
-        val text = NewsMessage.format(item, settings)
         item {
+            val auto = NewsMessage.formatAuto(item, settings)
+            var draft by remember(item.id) { mutableStateOf(item.customMessage ?: auto) }
+            LaunchedEffect(auto) { if (item.customMessage == null) draft = auto } // template / settings changed
+            val text = draft
             Text("${kindLabel(item.kind)} · ${Time.day(item.publishedMs)} ${Time.hour(item.publishedMs)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.FillWidth) }
                 ?: Box(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            SectionTitle("ההודעה")
-            Card(Modifier.fillMaxWidth()) { Text(text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
+            SectionTitle("ההודעה (אפשר לערוך)")
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { v -> draft = v; vm.setCustomMessage(item.id, if (v == auto) null else v) },
+                modifier = Modifier.fillMaxWidth(), minLines = 4,
+            )
+            if (item.customMessage != null) {
+                TextButton(onClick = { draft = auto; vm.setCustomMessage(item.id, null) }) { Text("שחזר את הטקסט האוטומטי") }
+            }
             if (item.hebrew == null) {
                 Text("התרגום לא זמין (מודל התרגום לא הורד, או אין אינטרנט). מוצג הטקסט המקורי.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
                 OutlinedButton(onClick = { vm.retranslate(item.id) }) { Text("נסה לתרגם שוב") }
@@ -149,6 +160,7 @@ fun NewsControls(vm: MainViewModel) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.checkModel() }
     fun upd(f: (NewsSettings) -> NewsSettings) = vm.saveNewsSettings(f(s))
+    var editTrade by remember { mutableStateOf(false) }
 
     Text("מקור: ESPN (דיווחים של שאמז שמתפרסמים שם). תרגום לעברית במכשיר.", style = MaterialTheme.typography.bodyMedium)
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,6 +179,26 @@ fun NewsControls(vm: MainViewModel) {
     }
     OutlinedTextField(s.reportHeader, { v -> upd { it.copy(reportHeader = v) } }, label = { Text("כותרת דיווח (בין כוכביות)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
     OutlinedTextField(s.tradeHeader, { v -> upd { it.copy(tradeHeader = v) } }, label = { Text("כותרת טרייד") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+
+    SectionTitle("מבנה ההודעה")
+    Text("כתוב בדיוק איך ההודעה תיראה. אפשר לשלב את המשתנים (לחיצה מוסיפה אותם בסוף):", style = MaterialTheme.typography.labelMedium)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        NewsMessage.placeholders.forEach { (ph, desc) ->
+            AssistChip(onClick = { upd { if (editTrade) it.copy(tradeTemplate = it.tradeTemplate + ph) else it.copy(reportTemplate = it.reportTemplate + ph) } }, label = { Text("$ph $desc", fontSize = 11.sp) })
+        }
+    }
+    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !editTrade, onClick = { editTrade = false }, label = { Text("מבנה דיווח") })
+        FilterChip(selected = editTrade, onClick = { editTrade = true }, label = { Text("מבנה טרייד") })
+    }
+    OutlinedTextField(
+        if (editTrade) s.tradeTemplate else s.reportTemplate,
+        { v -> upd { if (editTrade) it.copy(tradeTemplate = v) else it.copy(reportTemplate = v) } },
+        label = { Text(if (editTrade) "איך הודעת הטרייד בנויה" else "איך הודעת הדיווח בנויה") },
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp), minLines = 3,
+    )
+    TextButton(onClick = { upd { if (editTrade) it.copy(tradeTemplate = NewsMessage.DEFAULT_TEMPLATE) else it.copy(reportTemplate = NewsMessage.DEFAULT_TEMPLATE) } }) { Text("איפוס המבנה") }
+    Text("לכל דיווח אפשר גם לערוך את ההודעה ידנית (במסך הדיווח), ואז היא נשלחת בדיוק כפי שכתבת.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     Text(
         when (modelReady) { true -> "מודל התרגום מותקן ✅"; false -> "מודל התרגום עוד לא הורד (דורש אינטרנט, פעם אחת)"; null -> "בודק מודל תרגום…" },
@@ -195,6 +227,14 @@ fun ImageControls(vm: MainViewModel) {
     }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("פס לבן דק", Modifier.weight(1f)); Switch(s.image.accentStripe, { v -> img { it.copy(accentStripe = v) } })
+    }
+    SectionTitle("סימן מים")
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("סימן מים בתוך התמונה (הטקסט שבבאנר, בחזרה על כל התמונה)", Modifier.weight(1f)); Switch(s.image.watermark, { v -> img { it.copy(watermark = v) } })
+    }
+    if (s.image.watermark) {
+        Text("עוצמה: ${s.image.watermarkOpacity}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+        Slider(s.image.watermarkOpacity.toFloat(), { v -> img { it.copy(watermarkOpacity = v.toInt()) } }, valueRange = 3f..30f)
     }
     SectionTitle("ניקוי גרפיקה של ESPN (לתמונות שבוחרים מהגלריה)")
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

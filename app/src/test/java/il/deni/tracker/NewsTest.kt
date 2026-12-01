@@ -58,6 +58,31 @@ class NewsGlossaryTest {
     }
 }
 
+class NewsMessageTemplateTest {
+    private val item = NewsItem("1", il.deni.tracker.domain.Time.parseIso("2026-12-01T20:30Z"), "h", "English lead.", NewsKind.TRADE, "הלייקרס והמאבריקס הסכימו על טרייד", teamCodes = listOf("LAL", "DAL"))
+
+    @Test fun defaultTemplateIsUnchanged() {
+        assertEquals("*טרייד בNBA🚨:*\nהלייקרס והמאבריקס הסכימו על טרייד", NewsMessage.format(item, NewsSettings()))
+    }
+
+    @Test fun yourOwnStructureWithPlaceholders() {
+        val s = NewsSettings(tradeTemplate = "🔥 *{כותרת}* 🔥\n{קבוצות}\n{טקסט}\n⏰ {שעה}")
+        val m = NewsMessage.format(item, s).split("\n")
+        assertEquals("🔥 *טרייד בNBA🚨:* 🔥", m[0]); assertEquals("לייקרס ודאלאס", m[1])
+        assertEquals("הלייקרס והמאבריקס הסכימו על טרייד", m[2]); assertEquals("⏰ 22:30", m[3]) // 20:30 UTC = 22:30 Israel
+        // report and trade have separate structures
+        assertEquals("*דיווח🚨:*\nx", NewsMessage.format(item.copy(kind = NewsKind.REPORT, hebrew = "x"), s.copy(reportTemplate = DEFAULT_MESSAGE_TEMPLATE)))
+        assertEquals("EN: English lead.", NewsMessage.format(item, NewsSettings(tradeTemplate = "EN: {אנגלית}")))
+    }
+
+    @Test fun aMessageYouWroteYourselfAlwaysWins() {
+        val mine = item.copy(customMessage = "טקסט שכתבתי בעצמי")
+        assertEquals("טקסט שכתבתי בעצמי", NewsMessage.format(mine, NewsSettings()))
+        assertTrue(NewsMessage.formatAuto(mine, NewsSettings()).startsWith("*טרייד בNBA🚨:*")) // auto text still available for "restore"
+        assertEquals(NewsMessage.formatAuto(item, NewsSettings()), NewsMessage.format(item.copy(customMessage = "  "), NewsSettings())) // blank = no override
+    }
+}
+
 class NewsMessageTest {
     private val s = NewsSettings()
     private fun item(kind: NewsKind, he: String?) = NewsItem("1", 0, "h", "English lead.", kind, he)

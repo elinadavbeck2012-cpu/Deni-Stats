@@ -47,4 +47,16 @@ suspend fun refreshEverything(c: il.deni.tracker.AppContainer) {
     runCatching { repo.refreshCareer() }
     runCatching { repo.refreshAverages() }
     runCatching { repo.refreshStandings() }
+    runCatching { checkForUpdateAndNotify(c) }
+}
+
+/** Daily: if a newer version is published, notify once per version. */
+suspend fun checkForUpdateAndNotify(c: il.deni.tracker.AppContainer) {
+    val settings = c.repo.updateSettings()
+    if (!settings.autoCheck) return
+    val r = c.updater.check(settings)
+    if (r is il.deni.tracker.update.CheckResult.Available && c.repo.text("update_notified") != r.info.versionName) {
+        c.repo.putText("update_notified", r.info.versionName)
+        c.notifier.updateAvailable(r.info.versionName)
+    }
 }

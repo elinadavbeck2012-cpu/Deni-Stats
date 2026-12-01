@@ -37,6 +37,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun testNotification() = c.notifier.test()
 
+    /** Sends a REAL notification of the given kind with realistic content, so you can see and tap it. */
+    fun testNotification(kind: String, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val sched = repo.cachedSchedule()
+            val me = repo.cachedIdentity()
+            val next = sched.firstOrNull { it.status == GameStatus.SCHEDULED }
+            val last = sched.lastOrNull { it.status == GameStatus.FINAL }
+            fun codeOf(g: GameSummary) = me?.team?.code?.takeIf { g.involves(it) } ?: g.home.team.code
+            when (kind) {
+                "report", "trade" -> {
+                    val trade = kind == "trade"
+                    val item = il.deni.tracker.news.NewsItem(
+                        id = "test-$kind", publishedMs = now, headline = "TEST",
+                        lead = if (trade) "The Lakers and Mavericks have agreed to a trade that sends Luka Doncic to Los Angeles."
+                        else "Deni Avdija has agreed to a four-year, \$156 million contract extension with the Portland Trail Blazers.",
+                        kind = if (trade) il.deni.tracker.news.NewsKind.TRADE else il.deni.tracker.news.NewsKind.REPORT,
+                        hebrew = if (trade) "הלייקרס והמאבריקס הסכימו על טרייד: לוקה דונציץ עובר ללייקרס"
+                        else "דני אבדיה חתם על חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס",
+                        teamCodes = if (trade) listOf("LAL", "DAL") else listOf("POR"),
+                    )
+                    repo.saveNews(item); c.notifier.news(item); onResult("נשלחה התראת ${if (trade) "טרייד" else "דיווח"}. לחץ עליה כדי לפתוח.")
+                }
+                "gameday" -> if (next == null) onResult("אין משחק עתידי בלוח") else { c.notifier.gameDay(next, codeOf(next)); onResult("נשלחה התראת גיים דיי") }
+                "start" -> (next ?: last)?.let { g ->
+                    val code = codeOf(g)
+                    c.notifier.gameStarted(g.id, il.deni.tracker.domain.TeamNames.he(g.side(code)!!.team), il.deni.tracker.domain.TeamNames.he(g.opponentOf(code)!!.team))
+                    onResult("נשלחה התראת תחילת משחק")
+                } ?: onResult("אין משחק בלוח")
+                "end" -> if (last == null) onResult("עוד אין משחק שהסתיים") else { c.notifier.gameEnded(last.id); onResult("נשלחה התראת סוף משחק (המשחק האחרון). לחץ עליה לפתיחה.") }
+                "update" -> { c.notifier.updateAvailable("9.9"); onResult("נשלחה התראת עדכון (דוגמה)") }
+                else -> { c.notifier.test(); onResult("נשלחה התראה") }
+            }
+        }
+    }
+
     // ---- Shams reports ----
     val news = repo.newsFlow().state(emptyList())
     private val _newsSettings = MutableStateFlow(il.deni.tracker.news.NewsSettings())
@@ -51,6 +87,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun applyNewsSchedule() { viewModelScope.launch { il.deni.tracker.news.NewsScheduler.apply(getApplication(), repo.newsSettings()) } }
     fun checkNowForNews() = il.deni.tracker.news.NewsScheduler.pollNow(getApplication())
+    fun setCustomMessage(id: String, text: String?) { viewModelScope.launch { repo.setCustomMessage(id, text) } }
     fun retranslate(id: String) { viewModelScope.launch { repo.retranslate(id) } }
     suspend fun renderNewsImage(item: il.deni.tracker.news.NewsItem) = c.newsImage.render(item, _newsSettings.value.image)
     val newsImage get() = c.newsImage
@@ -80,6 +117,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val code = me.team.code.takeIf { game.involves(it) } ?: game.home.team.code
         return c.gameDayImage.render(game, code, _gameDay.value, _newsSettings.value.image)
     }
+
+    // ---- app updates ----
+    sealed class UpdateUi {
+        object Idle : UpdateUi(); object Checking : UpdateUi(); object UpToDate : UpdateUi()
+        class Available(val info: il.deni.tracker.update.UpdateInfo) : UpdateUi()
+        class Downloading(val progress: Float) : UpdateUi()
+        class Ready(val file: java.io.File, val info: il.deni.tracker.update.UpdateInfo) : UpdateUi()
+        class Failed(val message: String) : UpdateUi()
+    }
+    val update = MutableStateFlow<UpdateUi>(UpdateUi.Idle)
+    private val _updateSettings = MutableStateFlow(il.deni.tracker.update.UpdateSettings())
+    val updateSettings: StateFlow<il.deni.tracker.update.UpdateSettings> = _updateSettings
+    private var updateEdited = false
+    init { viewModelScope.launch { val u = repo.updateSettings(); if (!updateEdited) _updateSettings.value = u } }
+    fun saveUpdateSettings(u: il.deni.tracker.update.UpdateSettings) { updateEdited = true; _updateSettings.value = u; viewModelScope.launch { repo.saveUpdateSettings(u) } }
+    val installedVersion: String get() = c.updater.installedVersion()
+    fun checkUpdate(manual: Boolean) {
+        if (update.value is UpdateUi.Checking || update.value is UpdateUi.Downloading) return
+        viewModelScope.launch {
+            val s = repo.updateSettings()
+            if (!manual && !s.autoCheck) return@launch
+            update.value = UpdateUi.Checking
+            update.value = when (val r = c.updater.check(s)) {
+                is il.deni.tracker.update.CheckResult.Available -> UpdateUi.Available(r.info)
+                is il.deni.tracker.update.CheckResult.UpToDate -> UpdateUi.UpToDate
+                is il.deni.tracker.update.CheckResult.Failed -> if (manual) UpdateUi.Failed(r.message) else UpdateUi.Idle
+            }
+        }
+    }
+    fun downloadUpdate(info: il.deni.tracker.update.UpdateInfo) {
+        viewModelScope.launch {
+            update.value = UpdateUi.Downloading(0f)
+            update.value = try {
+                UpdateUi.Ready(c.updater.download(info, repo.updateSettings()) { update.value = UpdateUi.Downloading(it) }, info)
+            } catch (e: Exception) { UpdateUi.Failed("ההורדה נכשלה: ${e.message}") }
+        }
+    }
+    val updater get() = c.updater
+
+    /** a tab that is already open was tapped again: scroll it to its top / the current month */
+    val reselect = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    fun tabReselected(route: String) { reselect.tryEmit(route) }
 
     val refreshing = MutableStateFlow(false)
     /** non-null while the last refresh failed (offline etc.): the UI shows cached data + "last updated". */

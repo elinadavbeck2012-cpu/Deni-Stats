@@ -14,14 +14,25 @@ android {
         applicationId = "il.deni.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 6
+        versionName = "1.5"
         // all modern phones are arm64; this keeps the APK small (the translation library ships native code)
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
+    // One fixed signing key for every build, so each new APK installs OVER the previous one (in-app updates).
+    // It is the same key that signed the APKs sent so far. Personal sideloaded app: not a Play Store key.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/deni-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
-        release { isMinifyEnabled = false }
+        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
     }
 
     compileOptions {
@@ -29,7 +40,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }

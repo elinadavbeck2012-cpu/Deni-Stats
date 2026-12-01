@@ -19,6 +19,7 @@ class AppContainer(app: Application) {
     val repo = Repository(db.dao(), FallbackDataSource(EspnSource(http), nba), nba, il.deni.tracker.news.EspnNewsSource(http), translator)
     val newsImage = il.deni.tracker.news.NewsImage(app)
     val gameDayImage = il.deni.tracker.gameday.GameDayImage(app)
+    val updater = il.deni.tracker.update.Updater(app)
     val alarms = AlarmScheduler(app)
     val notifier = Notifier(app)
 }

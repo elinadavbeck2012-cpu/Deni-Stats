@@ -2,6 +2,9 @@ package il.deni.tracker.news
 
 import kotlinx.serialization.Serializable
 
+/** default structure of a report message: bold header, then the text */
+const val DEFAULT_MESSAGE_TEMPLATE = "*{כותרת}*\n{טקסט}"
+
 enum class NewsKind { REPORT, TRADE }
 
 /** One Shams Charania report as published by ESPN. */
@@ -19,6 +22,8 @@ data class NewsItem(
     val link: String? = null,
     val mentionsDeni: Boolean = false,
     val teamCodes: List<String> = emptyList(),
+    /** a message you wrote/edited yourself: used as is (null = built from the template) */
+    val customMessage: String? = null,
 )
 
 enum class BannerPosition(val label: String) { BOTTOM("למטה"), TOP("למעלה") }
@@ -33,6 +38,10 @@ data class ImageStyle(
     val heightPct: Int = 14,
     val darkGradient: Boolean = true,
     val accentStripe: Boolean = true,
+    /** the banner text repeated faintly, diagonally, over the WHOLE picture (so a crop of the banner is not enough to steal it) */
+    val watermark: Boolean = true,
+    /** 2..40 (%) */
+    val watermarkOpacity: Int = 10,
     /** For photos YOU pick (e.g. the graphic from Shams' tweet): cut off ESPN's red "BREAKING NEWS" block and hide the ESPN logo. */
     val cleanEnabled: Boolean = true,
     /** % of the height removed from the bottom (the sample graphic's red block starts at 77%). */
@@ -50,5 +59,8 @@ data class NewsSettings(
     val includeEnglish: Boolean = false,
     val reportHeader: String = "דיווח🚨:",
     val tradeHeader: String = "טרייד בNBA🚨:",
+    /** message structure; placeholders: {כותרת} {טקסט} {אנגלית} {קבוצות} {שעה} {תאריך} */
+    val reportTemplate: String = DEFAULT_MESSAGE_TEMPLATE,
+    val tradeTemplate: String = DEFAULT_MESSAGE_TEMPLATE,
     val image: ImageStyle = ImageStyle(),
 )

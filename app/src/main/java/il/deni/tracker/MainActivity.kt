@@ -38,7 +38,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_GAME_ID = "gameId"
         const val EXTRA_NEWS_ID = "newsId"
         const val EXTRA_GAMEDAY_ID = "gamedayId"
-        fun routeOf(i: Intent?): String? = i?.getStringExtra(EXTRA_GAMEDAY_ID)?.let { "gameday/$it" } ?: i?.getStringExtra(EXTRA_NEWS_ID)?.let { "news/$it" } ?: i?.getStringExtra(EXTRA_GAME_ID)?.let { "game/$it" }
+        const val EXTRA_ROUTE = "route"
+        fun routeOf(i: Intent?): String? = i?.getStringExtra(EXTRA_ROUTE) ?: i?.getStringExtra(EXTRA_GAMEDAY_ID)?.let { "gameday/$it" } ?: i?.getStringExtra(EXTRA_NEWS_ID)?.let { "news/$it" } ?: i?.getStringExtra(EXTRA_GAME_ID)?.let { "game/$it" }
     }
 
     private val vm: MainViewModel by viewModels()
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
                     if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     vm.refreshAll()
                     vm.applyNewsSchedule()
+                    vm.checkUpdate(manual = false)
                 }
                 AppRoot(vm, pendingGame)
             }
@@ -94,7 +96,7 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
     Scaffold(contentWindowInsets = WindowInsets.statusBars) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
-                composable("home") { HomeScreen(vm, onOpenNews = { nav.navigate("news/$it") }, onOpenGameDay = { nav.navigate("gameday/$it") }) { nav.navigate("game/$it") } }
+                composable("home") { HomeScreen(vm, onOpenNews = { nav.navigate("news/$it") }, onOpenGameDay = { nav.navigate("gameday/$it") }, onOpenUpdates = { nav.navigate("settings/updates") }) { nav.navigate("game/$it") } }
                 composable("schedule") { ScheduleScreen(vm, onOpenGameDay = { nav.navigate("gameday/$it") }) { nav.navigate("game/$it") } }
                 composable("averages") { AveragesScreen(vm) }
                 composable("standings") { StandingsScreen(vm) }
@@ -105,6 +107,8 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
                 composable("gameday/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
                     GameDayScreen(vm, e.arguments!!.getString("id")!!, onEdit = { nav.navigate("settings/gameday") }) { nav.popBackStack() }
                 }
+                composable("settings/notifications") { NotificationTestScreen(vm) { nav.popBackStack() } }
+                composable("settings/updates") { UpdatesScreen(vm) { nav.popBackStack() } }
                 composable("settings/image") { ImageSettingsScreen(vm) { nav.popBackStack() } }
                 composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
                     NewsDetailScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
@@ -117,9 +121,13 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
                 tabs.map { Triple(it.route, it.label, it.icon) }, current,
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             ) { route ->
-                nav.navigate(route) {
-                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true; restoreState = true
+                // Tapping a tab always goes to that tab's MAIN screen: nested screens are closed and nothing is
+                // restored (the schedule reopens at the current month); tapping the tab you are already on
+                // scrolls it back to the top / current month.
+                if (current == route) vm.tabReselected(route)
+                else nav.navigate(route) {
+                    popUpTo(nav.graph.findStartDestination().id) { saveState = false }
+                    launchSingleTop = true; restoreState = false
                 }
             }
         }
