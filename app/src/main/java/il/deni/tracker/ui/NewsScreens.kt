@@ -111,6 +111,11 @@ fun NewsDetailScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
             ) { Text("שמור תמונה לגלריה 🖼️") }
             OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("בחר תמונה אחרת מהגלריה 📷") }
             if (vm.newsImage.customFile(item.id).exists()) {
+                var clean by remember(item.id, rev) { mutableStateOf(vm.newsImage.cleanCustom(item.id)) }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("הסר את הפס האדום והלוגו של ESPN (חיתוך)", Modifier.weight(1f))
+                    Switch(clean, { v -> clean = v; vm.newsImage.setCleanCustom(item.id, v); rev++ })
+                }
                 TextButton(onClick = { vm.newsImage.clearCustomImage(item.id); rev++ }) { Text("חזור לתמונה של ESPN") }
             }
             Text("מקור: ESPN · ${item.headline}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
@@ -173,10 +178,10 @@ fun NewsSettingsBlock(vm: MainViewModel) {
     OutlinedButton(onClick = { vm.checkNowForNews(); Toast.makeText(ctx, "בודק דיווחים…", Toast.LENGTH_SHORT).show() }, modifier = Modifier.padding(top = 4.dp)) { Text("בדוק דיווחים עכשיו") }
 
     SectionTitle("תבנית התמונה")
-    val sample = remember { vm.newsImage.placeholder() }
-    val preview = remember(s.image) { vm.newsImage.compose(sample, s.image).asImageBitmap() }
+    val sampleGraphic = remember { vm.newsImage.placeholderGraphic() }
+    val preview = remember(s.image) { vm.newsImage.compose(vm.newsImage.clean(sampleGraphic, s.image), s.image).asImageBitmap() }
     Image(preview, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
-    Text("(תצוגה מקדימה על רקע לדוגמה. בפועל זו תמונת הכתבה של ESPN)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("(תצוגה מקדימה על גרפיקה לדוגמה בסגנון ESPN)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(s.image.bannerText, { v -> img { it.copy(bannerText = v) } }, label = { Text("הטקסט בבאנר") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
     Text("מיקום הבאנר", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -191,6 +196,19 @@ fun NewsSettingsBlock(vm: MainViewModel) {
     }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("פס לבן דק", Modifier.weight(1f)); Switch(s.image.accentStripe, { v -> img { it.copy(accentStripe = v) } })
+    }
+    SectionTitle("ניקוי גרפיקה של ESPN (לתמונות שבוחרים מהגלריה)")
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("חתוך את הפס האדום", Modifier.weight(1f)); Switch(s.image.cleanEnabled, { v -> img { it.copy(cleanEnabled = v) } })
+    }
+    if (s.image.cleanEnabled) {
+        Text("חיתוך מלמטה: ${s.image.cropBottomPct}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+        Slider(s.image.cropBottomPct.toFloat(), { v -> img { it.copy(cropBottomPct = v.toInt()) } }, valueRange = 0f..40f)
+        Text("חיתוך מלמעלה: ${s.image.cropTopPct}%", style = MaterialTheme.typography.labelLarge)
+        Slider(s.image.cropTopPct.toFloat(), { v -> img { it.copy(cropTopPct = v.toInt()) } }, valueRange = 0f..20f)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("הסתר את הלוגו של ESPN (פינה ימנית עליונה)", Modifier.weight(1f)); Switch(s.image.hideLogo, { v -> img { it.copy(hideLogo = v) } })
+        }
     }
     TextButton(onClick = { img { ImageStyle() } }) { Text("איפוס התבנית") }
 }

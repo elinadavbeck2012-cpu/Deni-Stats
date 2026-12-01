@@ -33,6 +33,12 @@ data class ImageStyle(
     val heightPct: Int = 14,
     val darkGradient: Boolean = true,
     val accentStripe: Boolean = true,
+    /** For photos YOU pick (e.g. the graphic from Shams' tweet): cut off ESPN's red "BREAKING NEWS" block and hide the ESPN logo. */
+    val cleanEnabled: Boolean = true,
+    /** % of the height removed from the bottom (the sample graphic's red block starts at 77%). */
+    val cropBottomPct: Int = 24,
+    val cropTopPct: Int = 0,
+    val hideLogo: Boolean = true,
 )
 
 @Serializable

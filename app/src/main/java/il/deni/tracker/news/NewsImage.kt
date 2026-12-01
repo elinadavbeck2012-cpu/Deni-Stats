@@ -30,6 +30,21 @@ object BannerGeometry {
     }
 }
 
+/** Where ESPN's graphic template puts its logo (fractions of the ORIGINAL image), measured on a real 1638x2048 graphic. */
+object CleanGeometry {
+    const val LOGO_X0 = 0.84f
+    const val LOGO_X1 = 0.995f
+    const val LOGO_Y0 = 0.012f
+    const val LOGO_Y1 = 0.060f
+
+    /** (top, bottom) pixel rows kept after cropping */
+    fun keptRows(height: Int, s: ImageStyle): Pair<Int, Int> {
+        val top = (height * s.cropTopPct.coerceIn(0, 45) / 100f).toInt()
+        val bottom = height - (height * s.cropBottomPct.coerceIn(0, 60) / 100f).toInt()
+        return top to bottom.coerceAtLeast(top + 1)
+    }
+}
+
 /** Downloads the story photo and stamps the fixed banner template ("DENI AVDIJA|EB") on it. */
 class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkHttpClient()) {
 
@@ -42,6 +57,66 @@ class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkH
             } catch (_: Exception) { /* try the next size */ }
         }
         null
+    }
+
+    /** Fake "ESPN graphic" for the settings preview, so the cleanup effect is visible. */
+    fun placeholderGraphic(): Bitmap {
+        val w = 800; val h = 1000
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF1B2A41.toInt(), 0xFF0A0A12.toInt(), Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        p.shader = null
+        p.color = 0xFF3A4A66.toInt(); c.drawCircle(w / 2f, h * 0.36f, w * 0.27f, p) // a "head"
+        p.color = 0xFF3A4A66.toInt(); c.drawRoundRect(RectF(w * 0.12f, h * 0.58f, w * 0.88f, h * 0.9f), 80f, 80f, p)
+        val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.RIGHT; textSize = 38f }
+        c.drawText("ESPN", w * 0.97f, h * 0.048f, t)
+        val box = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE01B2F.toInt(); style = Paint.Style.STROKE; strokeWidth = 5f }
+        c.drawRoundRect(RectF(w * 0.05f, h * 0.77f, w * 0.95f, h * 0.9f), 24f, 24f, box)
+        t.textAlign = Paint.Align.CENTER; t.textSize = 78f
+        c.drawText("BREAKING NEWS", w / 2f, h * 0.855f, t)
+        t.textSize = 30f; c.drawText("FROM SHAMS CHARANIA", w / 2f, h * 0.935f, t)
+        return b
+    }
+
+    private fun avgColor(bmp: Bitmap, r: Rect): Int {
+        val rr = Rect(r.left.coerceIn(0, bmp.width - 1), r.top.coerceIn(0, bmp.height - 1), r.right.coerceIn(1, bmp.width), r.bottom.coerceIn(1, bmp.height))
+        if (rr.width() <= 0 || rr.height() <= 0) return Color.BLACK
+        var a = 0L; var rd = 0L; var g = 0L; var b = 0L; var n = 0
+        val stepX = maxOf(1, rr.width() / 24); val stepY = maxOf(1, rr.height() / 8)
+        var y = rr.top
+        while (y < rr.bottom) { var x = rr.left; while (x < rr.right) { val px = bmp.getPixel(x, y); rd += Color.red(px); g += Color.green(px); b += Color.blue(px); n++; x += stepX }; y += stepY }
+        return Color.rgb((rd / n).toInt(), (g / n).toInt(), (b / n).toInt())
+    }
+
+    /**
+     * Removes the ESPN graphic furniture from a photo the user picked: crops the red
+     * "BREAKING NEWS" block off the bottom (and optionally the top) and paints over the ESPN logo
+     * with the surrounding dark background (soft edges).
+     */
+    fun clean(src: Bitmap, s: ImageStyle): Bitmap {
+        if (!s.cleanEnabled) return src
+        val (top, bottom) = CleanGeometry.keptRows(src.height, s)
+        val out = Bitmap.createBitmap(src.width, bottom - top, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawBitmap(src, Rect(0, top, src.width, bottom), Rect(0, 0, src.width, bottom - top), null)
+        if (s.hideLogo) {
+            val l = (src.width * CleanGeometry.LOGO_X0).toInt(); val r = (src.width * CleanGeometry.LOGO_X1).toInt()
+            val y0 = (src.height * CleanGeometry.LOGO_Y0).toInt() - top; val y1 = (src.height * CleanGeometry.LOGO_Y1).toInt() - top
+            if (y1 > 0 && y0 < out.height) {
+                val region = Rect(l, y0.coerceAtLeast(0), r, y1.coerceAtMost(out.height))
+                // colour from the band just under the logo and just left of it (both plain background)
+                val under = avgColor(out, Rect(l, region.bottom, r, (region.bottom + region.height()).coerceAtMost(out.height)))
+                val left = avgColor(out, Rect((l - region.width() / 2).coerceAtLeast(0), region.top, l, region.bottom))
+                val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb((Color.red(under) + Color.red(left)) / 2, (Color.green(under) + Color.green(left)) / 2, (Color.blue(under) + Color.blue(left)) / 2)
+                    maskFilter = BlurMaskFilter(region.height() * 0.3f, BlurMaskFilter.Blur.NORMAL)
+                }
+                c.drawRect(RectF(region), fill)
+            }
+        }
+        return out
     }
 
     /** Used when the photo can't be downloaded and for the settings preview. */
@@ -101,15 +176,21 @@ class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkH
         } ?: false
     } catch (_: Exception) { false }
 
-    fun clearCustomImage(id: String) { customFile(id).delete() }
+    fun clearCustomImage(id: String) { customFile(id).delete(); noCleanMarker(id).delete() }
+
+    private fun noCleanMarker(id: String) = File(customFile(id).parentFile, "$id.noclean")
+    /** per photo: apply the ESPN-graphic cleanup (default yes) */
+    fun cleanCustom(id: String) = !noCleanMarker(id).exists()
+    fun setCleanCustom(id: String, on: Boolean) { if (on) noCleanMarker(id).delete() else noCleanMarker(id).createNewFile() }
 
     /** Photo + banner as a JPEG in the cache (cached per story, template and chosen photo). */
     suspend fun render(item: NewsItem, style: ImageStyle): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "news").apply { mkdirs() }
         val custom = customFile(item.id).takeIf { it.exists() && it.length() > 0 }
-        val f = File(dir, "${item.id}-${style.hashCode().toUInt().toString(16)}-${custom?.lastModified() ?: 0}.jpg")
+        val f = File(dir, "${item.id}-${style.hashCode().toUInt().toString(16)}-${custom?.lastModified() ?: 0}-${if (cleanCustom(item.id)) 1 else 0}.jpg")
         if (f.exists() && f.length() > 0) return@withContext f
-        val src = custom?.let { BitmapFactory.decodeFile(it.path) } ?: item.imageUrl?.let { download(it) } ?: placeholder()
+        val src = custom?.let { BitmapFactory.decodeFile(it.path)?.let { b -> if (cleanCustom(item.id)) clean(b, style) else b } }
+            ?: item.imageUrl?.let { download(it) } ?: placeholder()
         val out = compose(src, style)
         f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         f

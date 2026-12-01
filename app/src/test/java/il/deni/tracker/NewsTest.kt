@@ -139,6 +139,14 @@ class BannerGeometryTest {
         assertEquals(40f, BannerGeometry.fitTextSize(40f, 600f) { it * 10 }, 0.01f)
     }
 
+    @Test fun cleanupCropsBelowTheRedBlockOfTheRealGraphic() {
+        // measured on the real 1638x2048 ESPN graphic: red block rows 1575..1910, logo x 1400..1591, y 50..96
+        val (top, bottom) = CleanGeometry.keptRows(2048, ImageStyle())
+        assertEquals(0, top); assertTrue("must cut above the red block (row 1575)", bottom < 1575); assertTrue("but keep most of the photo", bottom > 1500)
+        assertTrue(1400f / 1638 >= CleanGeometry.LOGO_X0 && 1591f / 1638 <= CleanGeometry.LOGO_X1)
+        assertTrue(50f / 2048 >= CleanGeometry.LOGO_Y0 && 96f / 2048 <= CleanGeometry.LOGO_Y1)
+    }
+
     @Test fun defaultTemplateText() {
         assertEquals("DENI AVDIJA|EB", ImageStyle().bannerText)
     }
