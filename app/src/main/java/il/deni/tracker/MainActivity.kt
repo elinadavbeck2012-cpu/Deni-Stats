@@ -97,7 +97,10 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
                 composable("schedule") { ScheduleScreen(vm) { nav.navigate("game/$it") } }
                 composable("averages") { AveragesScreen(vm) }
                 composable("standings") { StandingsScreen(vm) }
-                composable("settings") { SettingsScreen(vm) }
+                composable("settings") { SettingsScreen(vm) { nav.navigate(it) } }
+                composable("settings/message") { MessageSettingsScreen(vm) { nav.popBackStack() } }
+                composable("settings/news") { NewsSettingsScreen(vm) { nav.popBackStack() } }
+                composable("settings/image") { ImageSettingsScreen(vm) { nav.popBackStack() } }
                 composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
                     NewsDetailScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
                 }
@@ -124,7 +127,7 @@ private fun FloatingNavBar(tabs: List<Triple<String, String, ImageVector>>, curr
     Surface(modifier, shape = RoundedCornerShape(32.dp), tonalElevation = 8.dp, shadowElevation = 16.dp, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { (route, label, icon) ->
-                val selected = current == route
+                val selected = current == route || (route == "settings" && current?.startsWith("settings/") == true)
                 val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, label = "tabbg")
                 val fg by animateColorAsState(if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, label = "tabfg")
                 Column(

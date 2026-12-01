@@ -140,18 +140,16 @@ private fun ColorRow(title: String, colors: List<Long>, selected: Long, onPick: 
     }
 }
 
-/** Settings block: Shams reports + the fixed image template (with live preview). */
+/** Controls for the Shams-report settings screen (the preview is pinned above them). */
 @Composable
-fun NewsSettingsBlock(vm: MainViewModel) {
+fun NewsControls(vm: MainViewModel) {
     val s by vm.newsSettings.collectAsState()
     val modelReady by vm.modelReady.collectAsState()
     val busy by vm.modelBusy.collectAsState()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.checkModel() }
     fun upd(f: (NewsSettings) -> NewsSettings) = vm.saveNewsSettings(f(s))
-    fun img(f: (ImageStyle) -> ImageStyle) = upd { it.copy(image = f(it.image)) }
 
-    SectionTitle("דיווחי שאמז צ'רניה 🚨")
     Text("מקור: ESPN (דיווחים של שאמז שמתפרסמים שם). תרגום לעברית במכשיר.", style = MaterialTheme.typography.bodyMedium)
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("התראה על כל דיווח", Modifier.weight(1f)); Switch(s.enabled, { v -> upd { it.copy(enabled = v) } })
@@ -176,12 +174,13 @@ fun NewsSettingsBlock(vm: MainViewModel) {
     )
     if (modelReady != true) OutlinedButton(onClick = { vm.downloadModel() }, enabled = !busy) { Text(if (busy) "מוריד…" else "הורד מודל תרגום") }
     OutlinedButton(onClick = { vm.checkNowForNews(); Toast.makeText(ctx, "בודק דיווחים…", Toast.LENGTH_SHORT).show() }, modifier = Modifier.padding(top = 4.dp)) { Text("בדוק דיווחים עכשיו") }
+}
 
-    SectionTitle("תבנית התמונה")
-    val sampleGraphic = remember { vm.newsImage.placeholderGraphic() }
-    val preview = remember(s.image) { vm.newsImage.compose(vm.newsImage.clean(sampleGraphic, s.image), s.image).asImageBitmap() }
-    Image(preview, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
-    Text("(תצוגה מקדימה על גרפיקה לדוגמה בסגנון ESPN)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+/** Controls for the image-template settings screen (the preview is pinned above them). */
+@Composable
+fun ImageControls(vm: MainViewModel) {
+    val s by vm.newsSettings.collectAsState()
+    fun img(f: (ImageStyle) -> ImageStyle) = vm.saveNewsSettings(s.copy(image = f(s.image)))
     OutlinedTextField(s.image.bannerText, { v -> img { it.copy(bannerText = v) } }, label = { Text("הטקסט בבאנר") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
     Text("מיקום הבאנר", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
