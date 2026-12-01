@@ -111,9 +111,11 @@ class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkH
                 val left = avgColor(out, Rect((l - region.width() / 2).coerceAtLeast(0), region.top, l, region.bottom))
                 val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.rgb((Color.red(under) + Color.red(left)) / 2, (Color.green(under) + Color.green(left)) / 2, (Color.blue(under) + Color.blue(left)) / 2)
-                    maskFilter = BlurMaskFilter(region.height() * 0.3f, BlurMaskFilter.Blur.NORMAL)
+                    maskFilter = BlurMaskFilter(region.height() * 0.18f, BlurMaskFilter.Blur.NORMAL)
                 }
-                c.drawRect(RectF(region), fill)
+                // inflate by 1.5x the blur radius so the soft edge falls OUTSIDE the logo and its core stays fully opaque
+                val grow = region.height() * 0.18f * 1.5f
+                c.drawRect(RectF(region).apply { inset(-grow, -grow) }, fill)
             }
         }
         return out
