@@ -123,11 +123,11 @@ fun NewsDetailScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     }
 }
 
-private val bannerColors = listOf(0xFFC8102E, 0xFF000000, 0xFF0B1F3A, 0xFF1D428A, 0xFF1B8A3E, 0xFF552583, 0xFFF58426, 0xFFFDB927)
-private val textColors = listOf(0xFFFFFFFF, 0xFF000000, 0xFFFDB927)
+internal val bannerColors = listOf(0xFFC8102E, 0xFF000000, 0xFF0B1F3A, 0xFF1D428A, 0xFF1B8A3E, 0xFF552583, 0xFFF58426, 0xFFFDB927)
+internal val textColors = listOf(0xFFFFFFFF, 0xFF000000, 0xFFFDB927)
 
 @Composable
-private fun ColorRow(title: String, colors: List<Long>, selected: Long, onPick: (Long) -> Unit) {
+internal fun ColorRow(title: String, colors: List<Long>, selected: Long, onPick: (Long) -> Unit) {
     Text(title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         colors.forEach { c ->

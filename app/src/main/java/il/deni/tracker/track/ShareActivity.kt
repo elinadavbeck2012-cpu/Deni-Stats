@@ -37,7 +37,7 @@ class ShareActivity : ComponentActivity() {
                 else {
                     val code = me.team.code.takeIf { game.involves(it) } ?: game.home.team.code
                     val gd = repo.gameDaySettings()
-                    val file = container.gameDayImage.render(game, code, me.team.espnId, me.espnId, gd, repo.newsSettings().image)
+                    val file = container.gameDayImage.render(game, code, gd, repo.newsSettings().image)
                     WhatsAppShare.sendImage(this@ShareActivity, container.newsImage.uriFor(file), il.deni.tracker.gameday.GameDayMessage.format(game, code, gd))
                     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(gameDayId.hashCode() + 11)
                 }

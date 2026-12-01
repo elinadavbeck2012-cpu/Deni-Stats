@@ -14,3 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "DeniStats"
 include(":app")
+// dev tool: renders the game-day templates to PNG on the JVM (same template code as the app)
+include(":preview")

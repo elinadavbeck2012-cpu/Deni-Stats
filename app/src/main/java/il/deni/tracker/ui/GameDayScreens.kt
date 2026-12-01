@@ -7,7 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -22,13 +24,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import il.deni.tracker.gameday.CanvasSize
 import il.deni.tracker.gameday.GameDayMessage
+import il.deni.tracker.gameday.GameDayTemplates
 import il.deni.tracker.track.WhatsAppShare
 import kotlinx.coroutines.launch
 
 /** The game-day graphic + message for one upcoming game (opened from the notification or the schedule). */
 @Composable
-fun GameDayScreen(vm: MainViewModel, gameId: String, onBack: () -> Unit) {
+fun GameDayScreen(vm: MainViewModel, gameId: String, onEdit: () -> Unit = {}, onBack: () -> Unit) {
     val schedule by vm.schedule.collectAsState()
     val identity by vm.identity.collectAsState()
     val gd by vm.gameDay.collectAsState()
@@ -40,13 +44,6 @@ fun GameDayScreen(vm: MainViewModel, gameId: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var rev by remember { mutableIntStateOf(0) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && game != null) {
-            val ok = vm.gameDayImage.setBackground(game.id, uri)
-            Toast.makeText(ctx, if (ok) "הרקע הוחלף" else "לא הצלחתי לטעון את התמונה", Toast.LENGTH_SHORT).show()
-            rev++
-        }
-    }
     LaunchedEffect(game?.id, game?.startUtcMs, gd, news.image, rev) {
         game?.let { bitmap = null; bitmap = runCatching { BitmapFactory.decodeFile(vm.renderGameDay(it).path) }.getOrNull() }
     }
@@ -77,11 +74,17 @@ fun GameDayScreen(vm: MainViewModel, gameId: String, onBack: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("שמור תמונה לגלריה 🖼️") }
-            OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("בחר תמונת רקע אחרת מהגלריה 📷") }
-            if (vm.gameDayImage.hasBackground(game.id)) {
-                TextButton(onClick = { vm.gameDayImage.clearBackground(game.id); rev++ }) { Text("חזור לתמונה האוטומטית של דני") }
+            SectionTitle("תבנית")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameDayTemplates.all.forEach { t ->
+                    FilterChip(selected = gd.style.templateId == t.id, onClick = { vm.saveGameDay(gd.copy(style = t.defaults.copy(canvas = gd.style.canvas, label = gd.style.label, nameLang = gd.style.nameLang))) }, label = { Text(t.name) })
+                }
             }
-            Text("רקע: תמונה עדכנית של דני מ-ESPN (או מהגלריה). סמלי הקבוצות מ-ESPN. הבאנר לפי תבנית התמונה בהגדרות.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CanvasSize.entries.forEach { c -> FilterChip(selected = gd.style.canvas == c, onClick = { vm.saveGameDay(gd.copy(style = gd.style.copy(canvas = c))) }, label = { Text(c.label) }) }
+            }
+            OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("עריכה מלאה (צבעים, טקסט, מה להציג) ›") }
+            Text("סמלי הקבוצות מ-ESPN. הבאנר לפי תבנית התמונה בהגדרות.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

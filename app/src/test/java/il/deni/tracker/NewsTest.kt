@@ -230,15 +230,6 @@ class GameDayTest {
         assertTrue(il.deni.tracker.gameday.TeamLogos.candidates("NOP")[0].endsWith("/no.png"))
     }
 
-    @Test fun picksNewestRealPhotoOfDeniFromTeamNews() {
-        val r = il.deni.tracker.gameday.DeniPhoto.pick(il.deni.tracker.data.parse(Fx.text("espn_team_news_por.json")), "4683021")
-        // newest Deni-tagged article with a photo = "Avdija suffers quad contusion in win" (Getty, 1296x729)
-        assertTrue(r.photoUrls.first().contains("r1753353_1296x729_16-9.jpg"))
-        assertTrue(r.photoUrls.size >= 2) // an older Deni photo is the fallback
-        assertEquals("https://a.espncdn.com/i/headshots/nba/players/full/4683021.png", r.headshotUrl)
-        assertTrue(il.deni.tracker.gameday.DeniPhoto.pick(il.deni.tracker.data.parse(Fx.text("espn_team_news_por.json")), "999").photoUrls.isEmpty())
-    }
-
     @Test fun messageForAHomeGameInIsraelTime() {
         val m = il.deni.tracker.gameday.GameDayMessage.format(game("2026-12-03T03:00Z"), "POR", il.deni.tracker.gameday.GameDaySettings())
         val l = m.split("\n")
@@ -256,7 +247,20 @@ class GameDayTest {
     @Test fun defaultsMatchTheRequest() {
         val s = il.deni.tracker.gameday.GameDaySettings()
         assertEquals(6 * 60 + 5, s.leadMinutes) // 6 hours and 5 minutes before the game
-        assertEquals("GAME DAY", s.imageLabel)
-        assertTrue(il.deni.tracker.gameday.GameDayLayout.panelBottom(14) < 0.86f) // panel never overlaps the banner
+        assertEquals("GAME DAY", s.style.label)
+        assertEquals(il.deni.tracker.gameday.CanvasSize.PORTRAIT, s.style.canvas)
+    }
+}
+
+class GameDaySettingsCompatTest {
+    @Test fun oldSavedSettingsStillLoadAndNewOnesRoundTrip() {
+        // settings saved by the previous version (photo background) must not break after the update
+        val old = "{\"enabled\":true,\"leadMinutes\":365,\"messageHeader\":\"x\",\"imageLabel\":\"GAME DAY\",\"useDeniPhoto\":true}"
+        val g = il.deni.tracker.data.appJson.decodeFromString<il.deni.tracker.gameday.GameDaySettings>(old)
+        assertEquals("x", g.messageHeader); assertEquals("classic", g.style.templateId)
+        val edited = g.copy(style = g.style.copy(templateId = "neon", useTeamColors = true))
+        val json = il.deni.tracker.data.appJson.encodeToString(il.deni.tracker.gameday.GameDaySettings.serializer(), edited)
+        val round = il.deni.tracker.data.appJson.decodeFromString<il.deni.tracker.gameday.GameDaySettings>(json)
+        assertEquals("neon", round.style.templateId); assertTrue(round.style.useTeamColors)
     }
 }

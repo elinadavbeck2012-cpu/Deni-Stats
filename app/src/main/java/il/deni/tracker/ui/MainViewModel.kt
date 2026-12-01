@@ -78,7 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun renderGameDay(game: GameSummary): java.io.File {
         val me = repo.ensureIdentity()
         val code = me.team.code.takeIf { game.involves(it) } ?: game.home.team.code
-        return c.gameDayImage.render(game, code, me.team.espnId, me.espnId, _gameDay.value, _newsSettings.value.image)
+        return c.gameDayImage.render(game, code, _gameDay.value, _newsSettings.value.image)
     }
 
     val refreshing = MutableStateFlow(false)

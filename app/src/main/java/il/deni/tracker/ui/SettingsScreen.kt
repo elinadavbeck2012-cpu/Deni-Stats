@@ -22,6 +22,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import il.deni.tracker.domain.*
+import il.deni.tracker.gameday.*
 import il.deni.tracker.news.*
 
 /** Sample game for the live preview (same numbers as the example in the spec, with a season high on points). */
@@ -210,15 +211,23 @@ internal fun leadLabel(min: Int): String {
     return when { h == 0 -> "$m דק׳"; m == 0 -> "$h שעות"; else -> "$h שעות ו-$m דק׳" }
 }
 
+private val bgColors = listOf(0xFF0B1220, 0xFF000000, 0xFF1A0F06, 0xFF0A0805, 0xFF1B2A41, 0xFF3A0F1A, 0xFFF3F5F9, 0xFFFFFFFF)
+private val accentColors = listOf(0xFFD7263D, 0xFF00E5FF, 0xFFFF6B1A, 0xFFD4AF37, 0xFFFFC857, 0xFF3A86FF, 0xFF2EC4B6, 0xFFFF2D95, 0xFF8338EC, 0xFFFFFFFF)
+
 @Composable
 fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSettings: () -> Unit) {
     val g by vm.gameDay.collectAsState()
     val news by vm.newsSettings.collectAsState()
+    val schedule by vm.schedule.collectAsState()
+    val identity by vm.identity.collectAsState()
     var showImage by remember { mutableStateOf(true) }
-    val bitmap = remember(g, news.image) { vm.gameDayImage.preview(g, news.image).asImageBitmap() }
-    val sampleGame = remember {
-        GameSummary("sample", Time.parseIso("2026-12-03T03:00Z"), GameStatus.SCHEDULED,
-            home = Side(TeamRef("POR")), away = Side(TeamRef("GSW")))
+    val st = g.style
+    fun style(f: (GameDayStyle) -> GameDayStyle) = vm.saveGameDay(g.copy(style = f(st)))
+    // preview = the real next game (with its cached logos), or a sample
+    val nextGame = schedule?.value?.firstOrNull { it.status == GameStatus.SCHEDULED }
+    val bitmap = remember(g, news.image, nextGame?.id) { vm.gameDayImage.preview(g, news.image, nextGame, identity?.value?.team?.code).asImageBitmap() }
+    val sampleGame = nextGame ?: remember {
+        GameSummary("sample", Time.parseIso("2026-12-03T03:00Z"), GameStatus.SCHEDULED, home = Side(TeamRef("POR")), away = Side(TeamRef("GSW")))
     }
     PinnedPreviewScreen(
         title = "גיים דיי", onBack = onBack,
@@ -231,14 +240,15 @@ fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSett
         preview = {
             if (showImage) {
                 Image(bitmap, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.FillWidth)
-                Text("(דוגמה: ברקע תופיע תמונה עדכנית של דני, והסמלים האמיתיים של הקבוצות)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text("(הסמלים האמיתיים נטענים מ-ESPN כשיוצרים את התמונה בפועל)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             } else {
-                Text(il.deni.tracker.gameday.GameDayMessage.format(sampleGame, "POR", g), style = MaterialTheme.typography.bodyLarge)
+                val code = identity?.value?.team?.code ?: "POR"
+                Text(il.deni.tracker.gameday.GameDayMessage.format(sampleGame, code, g), style = MaterialTheme.typography.bodyLarge)
                 Card(Modifier.padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(12.dp)) {
                         Text("🔴 דני אבדיה · ${if (g.enabled) "${leadLabel(g.leadMinutes)} לפני" else "כבוי"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("יום משחק 🏀🇮🇱", fontWeight = FontWeight.Bold)
-                        Text(il.deni.tracker.gameday.GameDayMessage.notificationText(sampleGame, "POR"))
+                        Text(il.deni.tracker.gameday.GameDayMessage.notificationText(sampleGame, code))
                         Text("שלח לערוץ", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
@@ -246,14 +256,41 @@ fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSett
             }
         },
     ) {
+        SectionTitle("תבנית")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GameDayTemplates.all.forEach { t ->
+                FilterChip(selected = st.templateId == t.id, onClick = { vm.saveGameDay(g.copy(style = t.defaults.copy(canvas = st.canvas, label = st.label, nameLang = st.nameLang))) }, label = { Text(t.name) })
+            }
+        }
+        GameDayTemplates.all.firstOrNull { it.id == st.templateId }?.let { Text(it.description, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
+        ChoiceRow("גודל התמונה", CanvasSize.entries, st.canvas, { it.label }) { c -> style { it.copy(canvas = c) } }
+
+        SectionTitle("צבעים")
+        SwitchRow("צבעי הקבוצות (במקום צבעים אישיים)", st.useTeamColors) { v -> style { it.copy(useTeamColors = v) } }
+        if (!st.useTeamColors) {
+            ColorRow("צבע ראשי (דגש)", accentColors, st.accent) { c -> style { it.copy(accent = c) } }
+            ColorRow("צבע משני", accentColors, st.accent2) { c -> style { it.copy(accent2 = c) } }
+        }
+        ColorRow("רקע", bgColors, st.background) { c -> style { it.copy(background = c, text = if (il.deni.tracker.gameday.Col.lum(c) > 0.5) 0xFF0B1220 else 0xFFFFFFFF) } }
+        ColorRow("צבע הטקסט", textColors, st.text) { c -> style { it.copy(text = c) } }
+
+        SectionTitle("מה להציג")
+        SwitchRow("תאריך", st.showDate) { v -> style { it.copy(showDate = v) } }
+        SwitchRow("אולם / שלב (גביע, פלייאוף)", st.showVenue) { v -> style { it.copy(showVenue = v, showStage = v) } }
+        SwitchRow("מאזן הקבוצות", st.showRecords) { v -> style { it.copy(showRecords = v) } }
+        SwitchRow("הבאנר DENI AVDIJA|EB", st.showBanner) { v -> style { it.copy(showBanner = v) } }
+        ChoiceRow("שמות הקבוצות", NameLang.entries, st.nameLang, { it.label }) { n -> style { it.copy(nameLang = n) } }
+        ChoiceRow("גופן", FontChoice.entries, st.font, { it.label }) { f -> style { it.copy(font = f) } }
+        OutlinedTextField(st.label, { v -> style { it.copy(label = v) } }, label = { Text("הכיתוב בתמונה") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+        OutlinedTextField(st.vsText, { v -> style { it.copy(vsText = v) } }, label = { Text("הטקסט שבין הקבוצות") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+        OutlinedButton(onClick = onOpenImageSettings, modifier = Modifier.padding(top = 8.dp)) { Text("צבע וגודל הבאנר: תבנית התמונה ›") }
+        TextButton(onClick = { GameDayTemplates.byId(st.templateId).let { t -> style { t.defaults.copy(canvas = it.canvas) } } }) { Text("איפוס התבנית הנוכחית") }
+
+        SectionTitle("התראה והודעה")
         SwitchRow("התראת גיים דיי לפני כל משחק", g.enabled) { v -> vm.saveGameDay(g.copy(enabled = v)) }
         ChoiceRow("כמה זמן לפני המשחק", listOf(365, 180, 120, 60, 30), g.leadMinutes, { leadLabel(it) }) { m -> vm.saveGameDay(g.copy(leadMinutes = m)) }
         Text("ברירת המחדל: 6 שעות ו-5 דקות לפני תחילת המשחק.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SwitchRow("תמונה עדכנית של דני ברקע (אחרת: רקע חלק)", g.useDeniPhoto) { v -> vm.saveGameDay(g.copy(useDeniPhoto = v)) }
         OutlinedTextField(g.messageHeader, { v -> vm.saveGameDay(g.copy(messageHeader = v)) }, label = { Text("כותרת ההודעה (בין כוכביות)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
-        OutlinedTextField(g.imageLabel, { v -> vm.saveGameDay(g.copy(imageLabel = v)) }, label = { Text("הכיתוב בתמונה") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
-        OutlinedButton(onClick = onOpenImageSettings, modifier = Modifier.padding(top = 8.dp)) { Text("צבעי הבאנר והטקסט: תבנית התמונה ›") }
-        TextButton(onClick = { vm.saveGameDay(il.deni.tracker.gameday.GameDaySettings()) }) { Text("איפוס") }
     }
 }
 
