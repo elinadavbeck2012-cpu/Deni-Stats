@@ -21,6 +21,8 @@ class Repository(
     private val dao: AppDao,
     private val source: FallbackDataSource,
     private val nba: NbaSource?,
+    private val news: il.deni.tracker.news.EspnNewsSource? = null,
+    private val translator: il.deni.tracker.news.Translator? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     companion object {
@@ -30,6 +32,9 @@ class Repository(
         const val KEY_AVERAGES = "averages"
         const val KEY_STANDINGS = "standings"
         const val KEY_STYLE = "message_style"
+        const val KEY_NEWS = "news_items"
+        const val KEY_NEWS_SEEN = "news_seen"
+        const val KEY_NEWS_SETTINGS = "news_settings"
         fun gameKey(id: String) = "game:$id"
         fun messageKey(id: String) = "message:$id"
     }
@@ -222,6 +227,57 @@ class Repository(
     fun styleFlow(): Flow<MessageStyle> = flow<MessageStyle>(KEY_STYLE).map { it?.value ?: MessageStyle.CLASSIC }
     suspend fun currentStyle(): MessageStyle = read<MessageStyle>(KEY_STYLE)?.value ?: MessageStyle.CLASSIC
     suspend fun saveStyle(style: MessageStyle) = put(KEY_STYLE, style)
+
+    // ---- Shams reports (ESPN) ---------------------------------------------------------------------
+
+    fun newsFlow(): Flow<List<il.deni.tracker.news.NewsItem>> = flow<List<il.deni.tracker.news.NewsItem>>(KEY_NEWS).map { it?.value.orEmpty() }
+    suspend fun newsItems(): List<il.deni.tracker.news.NewsItem> = read<List<il.deni.tracker.news.NewsItem>>(KEY_NEWS)?.value.orEmpty()
+    suspend fun newsSettings(): il.deni.tracker.news.NewsSettings = read<il.deni.tracker.news.NewsSettings>(KEY_NEWS_SETTINGS)?.value ?: il.deni.tracker.news.NewsSettings()
+    suspend fun saveNewsSettings(s: il.deni.tracker.news.NewsSettings) = put(KEY_NEWS_SETTINGS, s)
+    val translatorOrNull get() = translator
+
+    private suspend fun storeNews(item: il.deni.tracker.news.NewsItem) {
+        val list = newsItems().filter { it.id != item.id }
+        put(KEY_NEWS, (listOf(item) + list).sortedByDescending { it.publishedMs }.take(60))
+    }
+
+    private fun relevantToDeni(item: il.deni.tracker.news.NewsItem, me: PlayerIdentity?) =
+        item.mentionsDeni || (me != null && me.team.code in item.teamCodes)
+
+    /**
+     * One check of ESPN's NBA news. Returns the NEW Shams reports (stored, translated).
+     * The very first check only records what already exists, so you never get a backlog of old news.
+     */
+    suspend fun pollNews(): List<il.deni.tracker.news.NewsItem> {
+        val src = news ?: return emptyList()
+        val settings = newsSettings()
+        val feed = src.feed()
+        val seenCached = read<List<String>>(KEY_NEWS_SEEN)
+        if (seenCached == null) { put(KEY_NEWS_SEEN, feed.map { it.id }); return emptyList() }
+        val seen = seenCached.value.toMutableSet()
+        val me = cachedIdentity()
+        val out = ArrayList<il.deni.tracker.news.NewsItem>()
+        val candidates = feed.filter(il.deni.tracker.news.EspnNewsParser::isCandidate)
+        for (e in candidates.filter { it.id !in seen }.sortedBy { it.publishedMs }) {
+            val item = try { src.report(e.id) } catch (ex: CancellationException) { throw ex } catch (ex: Exception) { continue } // retry next poll
+            seen += e.id
+            if (item == null) continue
+            if (settings.onlyDeniAndTeam && !relevantToDeni(item, me)) continue
+            val full = item.copy(hebrew = translator?.translate(item.lead))
+            storeNews(full)
+            out += full
+        }
+        seen += feed.map { it.id }
+        put(KEY_NEWS_SEEN, seen.toList().takeLast(500))
+        return out
+    }
+
+    /** Translate again (e.g. after the offline model finished downloading). */
+    suspend fun retranslate(id: String): il.deni.tracker.news.NewsItem? {
+        val item = newsItems().firstOrNull { it.id == id } ?: return null
+        val he = translator?.translate(item.lead) ?: return item
+        return item.copy(hebrew = he).also { storeNews(it) }
+    }
 
     // ---- message ----------------------------------------------------------------------------------
 

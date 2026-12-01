@@ -1,0 +1,8 @@
+{
+  "_comment": "Hebrew team NICKNAMES (without the leading ה) used when translating Shams' reports (e.g. 'עם הבלייזרס'). Keys = NBA tricodes. Edit freely, then rebuild.",
+  "ATL": "הוקס", "BOS": "סלטיקס", "BKN": "נטס", "CHA": "הורנטס", "CHI": "בולס", "CLE": "קאבלירס",
+  "DAL": "מאבריקס", "DEN": "נאגטס", "DET": "פיסטונס", "GSW": "ווריורס", "HOU": "רוקטס", "IND": "פייסרס",
+  "LAC": "קליפרס", "LAL": "לייקרס", "MEM": "גריזליס", "MIA": "היט", "MIL": "באקס", "MIN": "טימברוולבס",
+  "NOP": "פליקנס", "NYK": "ניקס", "OKC": "ת'אנדר", "ORL": "מג'יק", "PHI": "סבנטי סיקסרס", "PHX": "סאנס",
+  "POR": "בלייזרס", "SAC": "קינגס", "SAS": "ספרס", "TOR": "ראפטורס", "UTA": "ג'אז", "WAS": "וויזארדס"
+}

@@ -15,7 +15,9 @@ class AppContainer(app: Application) {
     val db = AppDb.create(app)
     val nba = NbaSource(http)
     // ESPN is primary; NBA.com takes over automatically if ESPN fails or changes structure.
-    val repo = Repository(db.dao(), FallbackDataSource(EspnSource(http), nba), nba)
+    val translator = il.deni.tracker.news.MlKitTranslator()
+    val repo = Repository(db.dao(), FallbackDataSource(EspnSource(http), nba), nba, il.deni.tracker.news.EspnNewsSource(http), translator)
+    val newsImage = il.deni.tracker.news.NewsImage(app)
     val alarms = AlarmScheduler(app)
     val notifier = Notifier(app)
 }

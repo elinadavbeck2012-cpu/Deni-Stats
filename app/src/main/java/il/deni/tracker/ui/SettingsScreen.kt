@@ -79,6 +79,7 @@ fun SettingsScreen(vm: MainViewModel) {
             OutlinedTextField(style.frameBottom, { v -> custom { it.copy(frameBottom = v) } }, label = { Text("קישוט בסוף ההודעה (אופציונלי)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
             TextButton(onClick = { update(MessageStyle.CLASSIC) }) { Text("איפוס לעיצוב הקלאסי") }
         }
+        item { NewsSettingsBlock(vm) }
         item {
             SectionTitle("האפליקציה")
             Button(onClick = { vm.testNotification() }, modifier = Modifier.fillMaxWidth()) { Text("שלח התראת בדיקה 🔔") }

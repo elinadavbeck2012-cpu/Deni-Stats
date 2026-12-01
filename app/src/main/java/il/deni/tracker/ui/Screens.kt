@@ -38,7 +38,7 @@ fun OfflineBanner(error: String?, updatedAt: Long?) {
 // ================================ Home ================================================================
 
 @Composable
-fun HomeScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
+fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGame: (String) -> Unit) {
     val identity by vm.identity.collectAsState()
     val schedule by vm.schedule.collectAsState()
     val err by vm.offlineError.collectAsState()
@@ -79,6 +79,7 @@ fun HomeScreen(vm: MainViewModel, onOpenGame: (String) -> Unit) {
             item { SectionTitle("הסטטיסטיקה מהמשחק האחרון") }
             item { LastGameCard(vm, last, me.team.code, onOpenGame) }
         }
+        item { NewsHomeSection(vm, onOpenNews) }
         item {
             Text(lastUpdated(schedule?.updatedAtMs), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 16.dp))
             Text("מקור נתונים אחרון: ${vm.repo.lastSourceUsed}", style = MaterialTheme.typography.labelSmall)

@@ -34,6 +34,7 @@ class BootReceiver : BroadcastReceiver() {
                     app.container.alarms.rescheduleTipOffs(app.container.repo.cachedSchedule())
                 }
                 RefreshWorker.enqueueDaily(context)
+                il.deni.tracker.news.NewsScheduler.apply(context, app.container.repo.newsSettings())
                 RefreshWorker.runNow(context) // fresh schedule as soon as the network is up
             } catch (e: Exception) {
                 Log.e("Deni", "boot reschedule failed", e)

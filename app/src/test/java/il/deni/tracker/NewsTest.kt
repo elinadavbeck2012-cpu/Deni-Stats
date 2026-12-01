@@ -1,0 +1,201 @@
+package il.deni.tracker
+
+import il.deni.tracker.news.*
+import il.deni.tracker.data.espn.EspnSource
+import org.junit.Assert.*
+import org.junit.Test
+
+class NewsClassifierTest {
+    private fun k(h: String, lead: String = h) = NewsClassifier.classify(h, lead)
+
+    @Test fun realTradesAreTrades() {
+        assertEquals(NewsKind.TRADE, k("Sources: Clippers agree to trade guard Bones Hyland to Thunder", "The Clippers have agreed to trade guard Bones Hyland to the Oklahoma City Thunder for a 2028 second-round pick."))
+        assertEquals(NewsKind.TRADE, k("Sources: Lakers acquire Dennis Schroder from Kings"))
+        assertEquals(NewsKind.TRADE, k("Sources: Bucks, Knicks agree on trade", "The Milwaukee Bucks and New York Knicks are finalizing a trade that sends Myles Turner to New York."))
+        assertEquals(NewsKind.TRADE, k("Sources: Mavericks trading Klay Thompson to Hawks"))
+    }
+
+    @Test fun realNonTradesFromEspnBuzzAreReports() {
+        // sentences copied from ESPN's NBA buzz page that mention "trade" but are not trades
+        assertEquals(NewsKind.REPORT, k("Pelicans' Murray wants trade", "New Orleans Pelicans guard Dejounte Murray wants a trade from the franchise, and his agent, Klutch Sports CEO Rich Paul, and team officials have started working on a resolution."))
+        assertEquals(NewsKind.REPORT, k("Sources: Warriors exploring trades for Porzingis", "The Golden State Warriors have begun the process of looking for trades for center Kristaps Porzingis."))
+        assertEquals(NewsKind.REPORT, k("Sources: Hornets waive Dillingham", "The Charlotte Hornets are waiving guard Rob Dillingham. Dillingham was traded from the Chicago Bulls on Saturday for Buddy Hield and cash."))
+        assertEquals(NewsKind.REPORT, k("Sources: Cam Thomas signing with Jazz", "Free agent guard Cam Thomas is signing a two-year deal with the Utah Jazz."))
+        assertEquals(NewsKind.REPORT, k("Sources: Wizards fire Keefe", "The Washington Wizards have fired coach Brian Keefe."))
+        assertEquals(NewsKind.REPORT, k("Sources: Deni Avdija signs", "Deni Avdija has agreed to a four-year, $156 million contract extension with the Portland Trail Blazers."))
+    }
+}
+
+class NewsGlossaryTest {
+    @Test fun protectsTeamsAndDeniThenRestoresHebrew() {
+        val p = NewsGlossary.protect("Deni Avdija has agreed to a four-year, \$156 million extension with the Portland Trail Blazers")
+        assertTrue(p.deni); assertTrue("POR" in p.teams)
+        assertFalse(p.text.contains("Portland")); assertFalse(p.text.contains("Avdija"))
+        // pretend the translator kept our tokens and wrote Hebrew around them
+        val translated = p.text.replace("XQDENIQX has agreed to a four-year, \$156 million extension with the", "XQDENIQX חתם על הארכה של 156 מיליון דולר ל4 שנים עם")
+        val out = NewsGlossary.restore(translated)
+        assertTrue(out, out.contains("דני אבדיה"))
+        assertTrue(out, out.endsWith("עם הבלייזרס"))
+    }
+
+    @Test fun longestTeamNameWinsAndLosAngelesIsNotGuessed() {
+        val p = NewsGlossary.protect("The Los Angeles Lakers beat Golden State Warriors and the LA Clippers")
+        assertTrue(p.teams.containsAll(setOf("LAL", "GSW", "LAC")))
+    }
+
+    @Test fun hebrewPrefixesAttachCorrectly() {
+        assertEquals("הבלייזרס", NewsGlossary.withPrefix("", "בלייזרס"))
+        assertEquals("לבלייזרס", NewsGlossary.withPrefix("ל", "בלייזרס"))
+        assertEquals("בלייזרס".let { "מה$it" }, NewsGlossary.withPrefix("מ", "בלייזרס"))
+        assertEquals("והבלייזרס", NewsGlossary.withPrefix("ו", "בלייזרס"))
+        assertEquals("הועבר לדני אבדיה", NewsGlossary.restore("הועבר לXQDENIQX"))
+    }
+
+    @Test fun nicknamesFileHasAll30Teams() {
+        assertEquals(30, NewsGlossary.nicknamesHe.size)
+        assertEquals(30, NewsGlossary.english.size)
+        assertEquals(NewsGlossary.english.keys, NewsGlossary.nicknamesHe.keys)
+    }
+}
+
+class NewsMessageTest {
+    private val s = NewsSettings()
+    private fun item(kind: NewsKind, he: String?) = NewsItem("1", 0, "h", "English lead.", kind, he)
+
+    @Test fun reportFormatMatchesTheSpec() {
+        assertEquals("*דיווח🚨:*\nדני אבדיה חתם על חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס",
+            NewsMessage.format(item(NewsKind.REPORT, "דני אבדיה חתם על חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס"), s))
+    }
+    @Test fun tradeFormat() {
+        assertEquals("*טרייד בNBA🚨:*\nהקליפרס שלחו את X לת'אנדר", NewsMessage.format(item(NewsKind.TRADE, "הקליפרס שלחו את X לת'אנדר"), s))
+    }
+    @Test fun untranslatedFallsBackToEnglishAndEnglishCanBeAppended() {
+        assertEquals("*דיווח🚨:*\nEnglish lead.", NewsMessage.format(item(NewsKind.REPORT, null), s))
+        assertEquals("*דיווח🚨:*\nשלום\n\nEnglish lead.", NewsMessage.format(item(NewsKind.REPORT, "שלום"), s.copy(includeEnglish = true)))
+    }
+}
+
+class EspnNewsParserTest {
+    private fun json(n: String) = il.deni.tracker.data.parse(Fx.text(n))
+
+    @Test fun feedKeepsOnlyHeadlineNewsAsCandidates() {
+        val feed = EspnNewsParser.parseFeed(json("espn_news_feed.json"))
+        assertEquals(50, feed.size)
+        val c = feed.filter(EspnNewsParser::isCandidate)
+        assertTrue(c.size in 5..20); assertTrue(c.all { it.type == "HeadlineNews" })
+    }
+
+    @Test fun realShamsReportIsRecognisedAndCleaned() {
+        val item = EspnNewsParser.parseDetail(json("espn_news_50649672.json"))!!
+        assertEquals("50649672", item.id)
+        assertEquals(NewsKind.REPORT, item.kind)
+        assertTrue(item.lead.startsWith("Luka Doncic urged the NBA league office"))
+        assertTrue(item.imageUrl!!.contains("espncdn.com/photo"))
+        assertTrue(item.link!!.contains("espn.com/nba/story"))
+        assertFalse(item.mentionsDeni)
+        assertTrue("LAL" in item.teamCodes || "SAS" in item.teamCodes)
+    }
+
+    @Test fun anotherRealShamsScoopWithNoByline() {
+        val item = EspnNewsParser.parseDetail(json("espn_news_50648045.json"))!! // byline is null, Shams only in the text
+        assertTrue(item.headline.startsWith("Sources: Wizards pres."))
+    }
+
+    @Test fun apReportsAreNotShams() {
+        assertNull(EspnNewsParser.parseDetail(json("espn_news_50650920.json"))) // Associated Press item
+    }
+
+    @Test fun attributionIsStrippedFromLead() {
+        assertEquals("The Wizards have fired coach Brian Keefe.", EspnNewsParser.cleanLead("h", "The Wizards have fired coach Brian Keefe, sources told ESPN's Shams Charania on Saturday night."))
+        assertEquals("Wizards pres. called players soft", EspnNewsParser.cleanLead("Sources: Wizards pres. called players soft", null))
+    }
+
+    @Test fun imageUpgradeCandidates() {
+        val c = EspnNewsParser.imageCandidates("https://a.espncdn.com/photo/2026/1201/r1753833_600x400_3-2.jpg")
+        assertEquals("https://a.espncdn.com/photo/2026/1201/r1753833_1296x729_16-9.jpg", c.first())
+        assertEquals("https://a.espncdn.com/photo/2026/1201/r1753833_600x400_3-2.jpg", c.last())
+    }
+}
+
+class BannerGeometryTest {
+    @Test fun bannerIsPlacedAtBottomOrTop() {
+        val b = BannerGeometry.box(720, ImageStyle(heightPct = 14))
+        assertEquals(100.8f, b.height, 0.01f); assertEquals(720 - 100.8f, b.top, 0.01f)
+        val t = BannerGeometry.box(720, ImageStyle(position = BannerPosition.TOP, heightPct = 20))
+        assertEquals(0f, t.top); assertEquals(144f, t.height, 0.01f)
+        assertEquals(720 * 0.30f, BannerGeometry.box(720, ImageStyle(heightPct = 99)).height, 0.01f) // clamped
+    }
+
+    @Test fun textShrinksToFit() {
+        // 10 px per size unit: width = size * 10
+        assertEquals(60f, BannerGeometry.fitTextSize(100f, 600f) { it * 10 }, 0.01f)
+        assertEquals(40f, BannerGeometry.fitTextSize(40f, 600f) { it * 10 }, 0.01f)
+    }
+
+    @Test fun defaultTemplateText() {
+        assertEquals("DENI AVDIJA|EB", ImageStyle().bannerText)
+    }
+}
+
+class NewsPollingTest {
+    private val nowMs = il.deni.tracker.domain.Time.parseIso("2026-12-01T08:00Z")
+
+    private class NewsHttp : il.deni.tracker.data.Http {
+        override suspend fun get(url: String): String = when {
+            "/news?limit=50" in url -> Fx.text("espn_news_feed.json")
+            "/v1/sports/news/" in url -> {
+                val id = url.substringAfterLast('/')
+                runCatching { Fx.text("espn_news_$id.json") }.getOrElse { throw il.deni.tracker.data.HttpStatusException(404, url) }
+            }
+            else -> throw il.deni.tracker.data.HttpStatusException(404, url)
+        }
+    }
+
+    private class FakeTranslator(var works: Boolean = true) : Translator {
+        override suspend fun translate(english: String) = if (works) "עברית: $english" else null
+        override suspend fun isModelReady() = works
+        override suspend fun downloadModel() = works
+    }
+
+    private fun repo(dao: FakeDao, tr: Translator) = il.deni.tracker.data.Repository(
+        dao, il.deni.tracker.data.FallbackDataSource(il.deni.tracker.data.espn.EspnSource(FixtureHttp()) { nowMs }, null), null,
+        EspnNewsSource(NewsHttp()), tr,
+    ) { nowMs }
+
+    private suspend fun forgetSeen(dao: FakeDao, id: String) {
+        val e = dao.get("news_seen")!!
+        dao.put(e.copy(json = e.json.replace("\"$id\",", "").replace(",\"$id\"", "")))
+    }
+
+    @org.junit.Test fun firstPollOnlyRecordsBaseline_thenNewShamsReportIsDetectedAndTranslated() = kotlinx.coroutines.runBlocking {
+        val dao = FakeDao(); val r = repo(dao, FakeTranslator())
+        assertTrue("baseline poll must not notify about old news", r.pollNews().isEmpty())
+        assertTrue(r.pollNews().isEmpty()) // nothing new on the second poll either
+        forgetSeen(dao, "50649672") // pretend this Shams scoop was published after the last poll
+        forgetSeen(dao, "50650920") // and an Associated Press item
+        val found = r.pollNews()
+        assertEquals(listOf("50649672"), found.map { it.id })
+        assertTrue(found[0].hebrew!!.startsWith("עברית: Luka Doncic urged"))
+        assertEquals(1, r.newsItems().size)
+        assertTrue("already seen now", r.pollNews().isEmpty())
+    }
+
+    @org.junit.Test fun untranslatedReportIsStillDeliveredInEnglish() = kotlinx.coroutines.runBlocking {
+        val dao = FakeDao(); val r = repo(dao, FakeTranslator(works = false))
+        r.pollNews(); forgetSeen(dao, "50649672")
+        val item = r.pollNews().single()
+        assertNull(item.hebrew)
+        assertTrue(NewsMessage.format(item, NewsSettings()).startsWith("*דיווח🚨:*\nLuka Doncic urged"))
+        // model arrives later -> retranslate
+        val r2 = repo(dao, FakeTranslator(works = true))
+        assertNotNull(r2.retranslate("50649672")!!.hebrew)
+    }
+
+    @org.junit.Test fun onlyDeniAndTeamFilterSkipsOtherTeamsReports() = kotlinx.coroutines.runBlocking {
+        val dao = FakeDao(); val r = repo(dao, FakeTranslator())
+        r.ensureIdentity() // Portland
+        r.saveNewsSettings(NewsSettings(onlyDeniAndTeam = true))
+        r.pollNews(); forgetSeen(dao, "50649672")
+        assertTrue("Lakers/Spurs report is not about Deni or Portland", r.pollNews().isEmpty())
+    }
+}

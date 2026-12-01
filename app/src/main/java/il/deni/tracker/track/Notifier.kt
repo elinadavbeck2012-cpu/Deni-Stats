@@ -20,6 +20,8 @@ class Notifier(private val ctx: Context) {
         const val CH_EVENTS = "game_events"
         const val CH_LIVE = "live_tracking"
         const val ID_LIVE = 4242
+        const val ID_NEWS_CHECK = 4243
+        const val CH_NEWS = "news_reports"
         private const val RLM = MessageFormatter.RLM
     }
 
@@ -28,6 +30,7 @@ class Notifier(private val ctx: Context) {
     fun createChannels() {
         if (Build.VERSION.SDK_INT < 26) return
         nm.createNotificationChannel(NotificationChannel(CH_EVENTS, "תחילת וסיום משחק", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_NEWS, "דיווחים של שאמז", NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_LIVE, "מעקב חי אחרי המשחק", NotificationManager.IMPORTANCE_LOW))
     }
 
@@ -88,6 +91,25 @@ class Notifier(private val ctx: Context) {
 
     fun gamePostponed(gameId: String, teamHe: String, opponentHe: String) =
         post(gameId.hashCode() + 4, event(gameId, "המשחק נדחה: $teamHe נגד $opponentHe"))
+
+    /** A new Shams report: text in the notification, tap = open it in the app (copy / send to channel). */
+    fun news(item: il.deni.tracker.news.NewsItem) {
+        val title = if (item.kind == il.deni.tracker.news.NewsKind.TRADE) "טרייד בNBA 🚨" else "דיווח 🚨"
+        val body = il.deni.tracker.news.NewsMessage.preview(item).let { if (item.hebrew == null) "$it\n(תרגום לא זמין)" else it }
+        val open = Intent(ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(MainActivity.EXTRA_NEWS_ID, item.id)
+        val share = Intent(ctx, ShareActivity::class.java).putExtra(ShareActivity.EXTRA_NEWS_ID, item.id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        val code = item.id.hashCode()
+        val n = NotificationCompat.Builder(ctx, CH_NEWS)
+            .setSmallIcon(R.drawable.ic_launcher).setContentTitle(title).setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(ctx, code, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .addAction(0, "שלח לערוץ", PendingIntent.getActivity(ctx, code + 1, share, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .build()
+        post(code, n)
+    }
 
     /** Settings -> "send test notification": proves notifications work on this phone. */
     fun test() = post(777, event(null, "זו התראת בדיקה. אם אתה רואה אותה, ההתראות עובדות ✅"))

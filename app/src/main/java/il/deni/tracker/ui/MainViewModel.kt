@@ -37,6 +37,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun testNotification() = c.notifier.test()
 
+    // ---- Shams reports ----
+    val news = repo.newsFlow().state(emptyList())
+    private val _newsSettings = MutableStateFlow(il.deni.tracker.news.NewsSettings())
+    val newsSettings: StateFlow<il.deni.tracker.news.NewsSettings> = _newsSettings
+    private var newsEdited = false
+    init { viewModelScope.launch { val s = repo.newsSettings(); if (!newsEdited) _newsSettings.value = s } }
+    fun saveNewsSettings(s: il.deni.tracker.news.NewsSettings) {
+        newsEdited = true
+        _newsSettings.value = s
+        viewModelScope.launch { repo.saveNewsSettings(s) }
+        il.deni.tracker.news.NewsScheduler.apply(getApplication(), s)
+    }
+    fun applyNewsSchedule() { viewModelScope.launch { il.deni.tracker.news.NewsScheduler.apply(getApplication(), repo.newsSettings()) } }
+    fun checkNowForNews() = il.deni.tracker.news.NewsScheduler.pollNow(getApplication())
+    fun retranslate(id: String) { viewModelScope.launch { repo.retranslate(id) } }
+    suspend fun renderNewsImage(item: il.deni.tracker.news.NewsItem) = c.newsImage.render(item, _newsSettings.value.image)
+    val newsImage get() = c.newsImage
+    val modelReady = MutableStateFlow<Boolean?>(null)
+    val modelBusy = MutableStateFlow(false)
+    fun checkModel() { viewModelScope.launch { modelReady.value = c.translator.isModelReady() } }
+    fun downloadModel() {
+        viewModelScope.launch { modelBusy.value = true; modelReady.value = c.translator.downloadModel(); modelBusy.value = false }
+    }
+
     val refreshing = MutableStateFlow(false)
     /** non-null while the last refresh failed (offline etc.): the UI shows cached data + "last updated". */
     val offlineError = MutableStateFlow<String?>(null)

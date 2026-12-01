@@ -34,20 +34,25 @@ import androidx.navigation.navArgument
 import il.deni.tracker.ui.*
 
 class MainActivity : ComponentActivity() {
-    companion object { const val EXTRA_GAME_ID = "gameId" }
+    companion object {
+        const val EXTRA_GAME_ID = "gameId"
+        const val EXTRA_NEWS_ID = "newsId"
+        fun routeOf(i: Intent?): String? = i?.getStringExtra(EXTRA_NEWS_ID)?.let { "news/$it" } ?: i?.getStringExtra(EXTRA_GAME_ID)?.let { "game/$it" }
+    }
 
     private val vm: MainViewModel by viewModels()
     private val pendingGame = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingGame.value = intent?.getStringExtra(EXTRA_GAME_ID)
+        pendingGame.value = routeOf(intent)
         setContent {
             DeniTheme {
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 LaunchedEffect(Unit) {
                     if (Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     vm.refreshAll()
+                    vm.applyNewsSchedule()
                 }
                 AppRoot(vm, pendingGame)
             }
@@ -57,7 +62,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingGame.value = intent.getStringExtra(EXTRA_GAME_ID)
+        pendingGame.value = routeOf(intent)
         vm.refreshAll()
     }
 
@@ -81,18 +86,21 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
         Tab("settings", "הגדרות", Icons.Filled.Settings),
     )
     LaunchedEffect(pendingGame.value) {
-        pendingGame.value?.let { nav.navigate("game/$it") { launchSingleTop = true }; pendingGame.value = null }
+        pendingGame.value?.let { nav.navigate(it) { launchSingleTop = true }; pendingGame.value = null }
     }
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     Scaffold(contentWindowInsets = WindowInsets.statusBars) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             NavHost(nav, startDestination = "home", modifier = Modifier.fillMaxSize()) {
-                composable("home") { HomeScreen(vm) { nav.navigate("game/$it") } }
+                composable("home") { HomeScreen(vm, onOpenNews = { nav.navigate("news/$it") }) { nav.navigate("game/$it") } }
                 composable("schedule") { ScheduleScreen(vm) { nav.navigate("game/$it") } }
                 composable("averages") { AveragesScreen(vm) }
                 composable("standings") { StandingsScreen(vm) }
                 composable("settings") { SettingsScreen(vm) }
+                composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                    NewsDetailScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
+                }
                 composable("game/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
                     GameScreen(vm, e.arguments!!.getString("id")!!) { nav.popBackStack() }
                 }
