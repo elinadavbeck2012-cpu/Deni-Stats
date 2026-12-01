@@ -56,7 +56,8 @@ object EspnNewsParser {
         val headline = h["headline"].str() ?: return null
         val lead = cleanLead(headline, h["description"].str())
         val images = h["images"].arr()
-        val img = (images.firstOrNull { it["type"].str() == "header" } ?: images.firstOrNull())["url"].str()
+        // only the plain editorial photo; "Media" entries are video thumbnails that can carry ESPN graphics
+        val img = images.firstOrNull { it["type"].str() == "header" }["url"].str()
         val mentionsDeni = (headline + " " + story).contains("Avdija", true)
         val teams = NewsGlossary.english.filter { (_, cn) -> (headline + " " + lead).contains(cn.second.removePrefix("Trail ")) || (headline + " " + lead).contains(cn.first) }.keys.toList()
         return NewsItem(

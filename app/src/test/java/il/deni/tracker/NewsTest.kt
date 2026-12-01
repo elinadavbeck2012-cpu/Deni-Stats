@@ -110,6 +110,13 @@ class EspnNewsParserTest {
         assertEquals("Wizards pres. called players soft", EspnNewsParser.cleanLead("Sources: Wizards pres. called players soft", null))
     }
 
+    @Test fun neverUsesVideoThumbnailsAsThePhoto() {
+        val onlyMedia = il.deni.tracker.data.parse("""{"headlines":[{"id":"1","type":"HeadlineNews","headline":"Sources: X signs","description":"X signed a deal with the Lakers, sources told ESPN's Shams Charania.","published":"2026-12-01T00:00:00Z","story":"<p>Charania</p>","images":[{"type":"Media","url":"https://example.com/video.jpg"}]}]}""")
+        assertNull(EspnNewsParser.parseDetail(onlyMedia)!!.imageUrl) // placeholder background instead of a branded video still
+        val real = EspnNewsParser.parseDetail(json("espn_news_50649672.json"))!!
+        assertTrue(real.imageUrl!!.contains("/photo/")) // the plain editorial photo
+    }
+
     @Test fun imageUpgradeCandidates() {
         val c = EspnNewsParser.imageCandidates("https://a.espncdn.com/photo/2026/1201/r1753833_600x400_3-2.jpg")
         assertEquals("https://a.espncdn.com/photo/2026/1201/r1753833_1296x729_16-9.jpg", c.first())

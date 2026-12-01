@@ -63,7 +63,15 @@ fun NewsDetailScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(item?.id, settings.image) {
+    var rev by remember { mutableIntStateOf(0) } // bumped when the user picks another photo
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && item != null) {
+            val ok = vm.newsImage.setCustomImage(item.id, uri)
+            Toast.makeText(ctx, if (ok) "התמונה הוחלפה" else "לא הצלחתי לטעון את התמונה", Toast.LENGTH_SHORT).show()
+            rev++
+        }
+    }
+    LaunchedEffect(item?.id, settings.image, rev) {
         item?.let { bitmap = runCatching { BitmapFactory.decodeFile(vm.renderNewsImage(it).path) }.getOrNull() }
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
@@ -101,6 +109,10 @@ fun NewsDetailScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) { Text("שמור תמונה לגלריה 🖼️") }
+            OutlinedButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("בחר תמונה אחרת מהגלריה 📷") }
+            if (vm.newsImage.customFile(item.id).exists()) {
+                TextButton(onClick = { vm.newsImage.clearCustomImage(item.id); rev++ }) { Text("חזור לתמונה של ESPN") }
+            }
             Text("מקור: ESPN · ${item.headline}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
         }
     }

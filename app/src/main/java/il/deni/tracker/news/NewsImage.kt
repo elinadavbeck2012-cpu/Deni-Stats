@@ -90,12 +90,26 @@ class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkH
         return out
     }
 
-    /** Photo + banner as a JPEG in the cache (cached per story and template). */
+    /** A photo the user picked for this report (e.g. the exact picture from the tweet). */
+    fun customFile(id: String) = File(File(ctx.filesDir, "news_custom").apply { mkdirs() }, "$id.jpg")
+
+    fun setCustomImage(id: String, uri: Uri): Boolean = try {
+        ctx.contentResolver.openInputStream(uri)?.use { input ->
+            val bmp = BitmapFactory.decodeStream(input) ?: return false
+            customFile(id).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            true
+        } ?: false
+    } catch (_: Exception) { false }
+
+    fun clearCustomImage(id: String) { customFile(id).delete() }
+
+    /** Photo + banner as a JPEG in the cache (cached per story, template and chosen photo). */
     suspend fun render(item: NewsItem, style: ImageStyle): File = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "news").apply { mkdirs() }
-        val f = File(dir, "${item.id}-${style.hashCode().toUInt().toString(16)}.jpg")
+        val custom = customFile(item.id).takeIf { it.exists() && it.length() > 0 }
+        val f = File(dir, "${item.id}-${style.hashCode().toUInt().toString(16)}-${custom?.lastModified() ?: 0}.jpg")
         if (f.exists() && f.length() > 0) return@withContext f
-        val src = item.imageUrl?.let { download(it) } ?: placeholder()
+        val src = custom?.let { BitmapFactory.decodeFile(it.path) } ?: item.imageUrl?.let { download(it) } ?: placeholder()
         val out = compose(src, style)
         f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         f
