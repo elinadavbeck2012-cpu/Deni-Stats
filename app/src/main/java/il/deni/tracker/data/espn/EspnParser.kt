@@ -97,22 +97,33 @@ object EspnParser {
 
         // ---- plays: clock, substitutions, ejections
         val plays = root["plays"].arr()
-        val sorted = plays.sortedBy { it["sequenceNumber"].str()?.toLongOrNull() ?: Long.MAX_VALUE }
+        // ESPN's sequenceNumber is NOT chronological: plays corrected later get a huge number (a Q3 play can come
+        // after the last Q4 play). So order by game time: period, then clock (less time left = later), then seq.
+        val sorted = plays.sortedWith(
+            compareBy<JsonElement>(
+                { it.path("period", "number").int() ?: 0 },
+                { -(clockSecs(it.path("clock", "displayValue").str()) ?: 0.0) },
+                { it["sequenceNumber"].str()?.toLongOrNull() ?: 0L },
+            )
+        )
         val last = sorted.lastOrNull { it["period"] != null && it.path("type", "text").str() != "End Game" } ?: sorted.lastOrNull()
-        val period = last.path("period", "number").int() ?: base.period
+        val lastPeriod = last.path("period", "number").int()
+        val hdrStatus = headerComp["status"]
+        val period = (if (status == GameStatus.LIVE) hdrStatus["period"].int()?.takeIf { it > 0 } else null) ?: lastPeriod ?: base.period
         val lastIsEndPeriod = last.path("type", "text").str() == "End Period"
         val stName = st["name"].str() ?: ""
         val onBreak = status == GameStatus.LIVE &&
             (lastIsEndPeriod || stName.contains("HALFTIME", true) || stName.contains("END_PERIOD", true))
-        val clock = if (status == GameStatus.LIVE) last.path("clock", "displayValue").str() ?: "" else ""
+        // the live header carries the exact period and clock; the plays are the fallback
+        val clock = if (status == GameStatus.LIVE) hdrStatus["displayClock"].str() ?: last.path("clock", "displayValue").str() ?: "" else ""
 
         val codeById = HashMap<String, String>()
         val subEvents = ArrayList<SubEvent>()
         val teamCodeByEspnTeamId = HashMap<String, String>()
         (listOf(home, away)).forEach { teamCodeByEspnTeamId[it.team.espnId] = it.team.code }
-        for (p in sorted) {
+        for ((idx, p) in sorted.withIndex()) {
             val type = p.path("type", "text").str() ?: ""
-            val seq = p["sequenceNumber"].str()?.toLongOrNull() ?: continue
+            val seq = idx.toLong()
             val teamId = p.path("team", "id").str()
             val parts = p["participants"].arr().mapNotNull { it.path("athlete", "id").str() }
             if (type == "Substitution" && parts.size >= 2 && teamId != null) {
@@ -128,6 +139,7 @@ object EspnParser {
         // ---- players
         val players = ArrayList<PlayerLine>()
         val starters = HashMap<String, MutableSet<String>>()
+        val activeFlags = HashMap<String, MutableSet<String>>()
         for (t in root.path("boxscore", "players").arr()) {
             val code = TeamNames.canonicalCode(t.path("team", "abbreviation").str() ?: continue)
             val block = t["statistics"].arr().firstOrNull() ?: continue
@@ -143,6 +155,7 @@ object EspnParser {
                 val (tpm, tpa) = madeAtt(v("threePointFieldGoalsMade-threePointFieldGoalsAttempted"))
                 val (ftm, fta) = madeAtt(v("freeThrowsMade-freeThrowsAttempted"))
                 val starter = a["starter"].bool() == true
+                if (a["active"].bool() == true) activeFlags.getOrPut(code) { mutableSetOf() }.add(id)
                 if (starter) starters.getOrPut(code) { mutableSetOf() }.add(id)
                 players += PlayerLine(
                     espnId = id,
@@ -164,7 +177,16 @@ object EspnParser {
 
         var method = OnCourtMethod.UNKNOWN
         val finalPlayers = if (status == GameStatus.LIVE && starters.isNotEmpty()) {
-            val onFloor = OnCourt.derive(starters, subEvents)
+            val derived = OnCourt.derive(starters, subEvents)
+            // per team: the replay of substitutions; if it does not give exactly five players, ESPN's own
+            // `active` flags (which matched the replay on a real live game) are used instead
+            val onFloor = HashSet<String>()
+            for (code in players.map { it.teamCode }.toSet()) {
+                val ids = players.filter { it.teamCode == code }.mapNotNull { it.espnId }.toSet()
+                val mine = derived.filter { it in ids }.toSet()
+                val flags = activeFlags[code].orEmpty()
+                onFloor += if (mine.size != 5 && flags.size == 5) flags else mine
+            }
             method = OnCourtMethod.ESPN_PBP_DERIVED
             players.map { it.copy(onCourt = !it.dnp && it.espnId in onFloor && !it.ejected) }
         } else players
@@ -179,6 +201,14 @@ object EspnParser {
             away = away,
         )
         return GameDetail(summary, finalPlayers, method, "ESPN", nowMs)
+    }
+
+    private fun clockSecs(c: String?): Double? {
+        c ?: return null
+        return if (c.contains(':')) {
+            val (m, sec) = c.split(":")
+            (m.toDoubleOrNull() ?: return null) * 60 + (sec.toDoubleOrNull() ?: return null)
+        } else c.toDoubleOrNull()
     }
 
     // ---- standings -----------------------------------------------------------------------------

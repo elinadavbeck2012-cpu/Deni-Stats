@@ -55,21 +55,31 @@ object EspnNewsParser {
         if (!shamsByline && !shamsInText) return null
         val headline = h["headline"].str() ?: return null
         val lead = cleanLead(headline, h["description"].str())
+        // the first sentence of the story has the full team names and every asset (the summary is shortened)
+        val storyLead = NewsClassifier.firstSentence(story)
         val images = h["images"].arr()
         // only the plain editorial photo; "Media" entries are video thumbnails that can carry ESPN graphics
         val img = images.firstOrNull { it["type"].str() == "header" }["url"].str()
         val mentionsDeni = (headline + " " + story).contains("Avdija", true)
         val teams = NewsGlossary.english.filter { (_, cn) -> (headline + " " + lead).contains(cn.second.removePrefix("Trail ")) || (headline + " " + lead).contains(cn.first) }.keys.toList()
+        val kind = NewsClassifier.classify(headline, lead)
+        val athletes = h["categories"].arr().filter { it["type"].str() == "athlete" }.mapNotNull { c ->
+            val id = c["athleteId"].str() ?: c.path("athlete", "id").str() ?: return@mapNotNull null
+            il.deni.tracker.trade.AthleteRef(id, c["description"].str() ?: return@mapNotNull null)
+        }
+        val trade = if (kind == NewsKind.TRADE) (il.deni.tracker.trade.TradeParser.parse(storyLead) ?: il.deni.tracker.trade.TradeParser.parse(lead)) else null
         return NewsItem(
             id = h["id"].str() ?: return null,
             publishedMs = runCatching { Time.parseIso(h["published"].str() ?: "") }.getOrDefault(0L),
             headline = headline,
             lead = lead,
-            kind = NewsClassifier.classify(headline, lead),
+            kind = kind,
             imageUrl = img,
             link = h.path("links", "web", "href").str(),
             mentionsDeni = mentionsDeni,
             teamCodes = teams,
+            athletes = athletes,
+            trade = trade,
         )
     }
 }

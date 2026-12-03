@@ -87,7 +87,7 @@ fun TileGrid(tiles: List<Triple<String, String, String?>>, perRow: Int = 3) {
 /** Deni's full stat line: MIN PTS REB(OFF/DEF) AST STL BLK TO PF FG 3PT FT +/- */
 @Composable
 fun DeniStatsCard(p: PlayerLine) {
-    val pm = p.plusMinus?.let { if (it > 0) "+$it" else "$it" } ?: "—"
+    val pm = p.plusMinus?.let { "\u200E" + if (it > 0) "+$it" else "$it" } ?: "—" // LRM: "-1" must not show as "1-"
     TileGrid(
         listOf(
             Triple("דקות", p.minutes.toString(), null),
@@ -198,7 +198,7 @@ private val cols = listOf<Pair<String, (PlayerLine) -> String>>(
     "OFF" to { it.oreb.toString() }, "DEF" to { it.dreb.toString() }, "AST" to { it.ast.toString() },
     "STL" to { it.stl.toString() }, "BLK" to { it.blk.toString() }, "TO" to { it.tov.toString() },
     "PF" to { it.pf.toString() }, "FG" to { "${it.fgm}-${it.fga}" }, "3PT" to { "${it.tpm}-${it.tpa}" },
-    "FT" to { "${it.ftm}-${it.fta}" }, "+/-" to { p -> p.plusMinus?.let { if (it > 0) "+$it" else "$it" } ?: "" },
+    "FT" to { "${it.ftm}-${it.fta}" }, "+/-" to { p -> p.plusMinus?.let { "\u200E" + if (it > 0) "+$it" else "$it" } ?: "" },
 )
 
 private val NAME_W: Dp = 128.dp

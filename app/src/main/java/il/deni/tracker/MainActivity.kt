@@ -108,6 +108,8 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
                     GameDayScreen(vm, e.arguments!!.getString("id")!!, onEdit = { nav.navigate("settings/gameday") }) { nav.popBackStack() }
                 }
                 composable("settings/notifications") { NotificationTestScreen(vm) { nav.popBackStack() } }
+                composable("settings/trade") { TradeSettingsScreen(vm, { nav.popBackStack() }) { nav.navigate("settings/image") } }
+                composable("settings/names") { PlayerNamesScreen(vm) { nav.popBackStack() } }
                 composable("settings/updates") { UpdatesScreen(vm) { nav.popBackStack() } }
                 composable("settings/image") { ImageSettingsScreen(vm) { nav.popBackStack() } }
                 composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->

@@ -48,10 +48,11 @@ class Notifier(private val ctx: Context) {
 
     // ---- ongoing notification of the foreground service -------------------------------------------
 
-    fun liveNotification(gameId: String?, title: String, text: String): Notification =
+    fun liveNotification(gameId: String?, title: String, text: String, bigText: String? = null): Notification =
         NotificationCompat.Builder(ctx, CH_LIVE)
             .setSmallIcon(R.drawable.ic_stat_deni)
             .setContentTitle(title).setContentText(text)
+            .apply { if (bigText != null) setStyle(NotificationCompat.BigTextStyle().bigText(bigText)) }
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setContentIntent(openGame(gameId))
@@ -75,7 +76,11 @@ class Notifier(private val ctx: Context) {
             deni.onCourt == false -> " · דני על הספסל"
             else -> ""
         }
-        post(ID_LIVE, liveNotification(gameId, title, clock + status))
+        // Deni's line so far: points, rebounds, assists (+ minutes in the expanded view)
+        val stats = deni?.takeIf { it.played }?.let { "${it.pts} נק׳ · ${it.reb} ריב׳ · ${it.ast} אס׳" }
+        val text = clock + status + (stats?.let { " · $it" } ?: "")
+        val big = if (stats != null) "$clock$status\n$stats · ${deni.minutes} דק׳ · ${deni.stl} חט׳ · ${deni.blk} חס׳" else null
+        post(ID_LIVE, liveNotification(gameId, title, text, big))
     }
 
     // ---- events ----------------------------------------------------------------------------------------

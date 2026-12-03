@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import il.deni.tracker.domain.*
 import il.deni.tracker.gameday.*
 import il.deni.tracker.news.*
+import il.deni.tracker.trade.PlayerNames
 
 /** Sample game for the live preview (same numbers as the example in the spec, with a season high on points). */
 private val sampleLine = PlayerLine(
@@ -109,6 +110,8 @@ fun SettingsScreen(vm: MainViewModel, onOpen: (String) -> Unit) {
             val upd by vm.update.collectAsState()
             NavCard("עדכוני האפליקציה והיסטוריית גרסאות",
                 "גרסה ${vm.installedVersion}" + if (upd is MainViewModel.UpdateUi.Available) " · עדכון זמין 🆕" else "") { onOpen("settings/updates") }
+            NavCard("תמונת טרייד (שני שחקנים ופס לבן)", tradePresetName(news.tradeImage)) { onOpen("settings/trade") }
+            NavCard("מילון שמות שחקנים בעברית", "תיקון איות שנשמר לטרייד הבא") { onOpen("settings/names") }
             NavCard("תבנית התמונה (באנר)", "\"${news.image.bannerText}\"") { onOpen("settings/image") }
         }
         item {
@@ -224,7 +227,7 @@ private val sampleReport = NewsItem(
 )
 private val sampleTrade = NewsItem(
     "s2", 0, "Sources: Lakers acquire Doncic", "The Lakers and Mavericks have agreed to a trade that sends Luka Doncic to Los Angeles.",
-    NewsKind.TRADE, "הלייקרס והמאבריקס הסכימו על טרייד: לוקה דונציץ עובר ללייקרס", teamCodes = listOf("LAL", "DAL"),
+    NewsKind.TRADE, "הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'נטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני", teamCodes = listOf("PHX", "NOP"),
 )
 
 @Composable
@@ -354,6 +357,86 @@ fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSett
         ChoiceRow("כמה זמן לפני המשחק", listOf(365, 180, 120, 60, 30), g.leadMinutes, { leadLabel(it) }) { m -> vm.saveGameDay(g.copy(leadMinutes = m)) }
         Text("ברירת המחדל: 6 שעות ו-5 דקות לפני תחילת המשחק.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(g.messageHeader, { v -> vm.saveGameDay(g.copy(messageHeader = v)) }, label = { Text("כותרת ההודעה (בין כוכביות)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+    }
+}
+
+// ================================ trade graphic + player names ==========================================
+
+private fun tradePresetName(t: TradeStyle) = TradeTemplates.presets.firstOrNull { it.id == t.templateId }?.name ?: "מותאם אישית"
+private val stripColors = listOf(0xFFFFFFFF, 0xFFFDB927, 0xFFD7263D, 0xFF000000, 0xFF3A86FF, 0xFF2EC4B6)
+
+@Composable
+fun TradeSettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSettings: () -> Unit) {
+    val n by vm.newsSettings.collectAsState()
+    val st = n.tradeImage
+    fun style(f: (TradeStyle) -> TradeStyle) = vm.saveNewsSettings(n.copy(tradeImage = f(st)))
+    val bitmap = remember(st, n.image) { vm.newsImage.trades.preview(st, n.image).asImageBitmap() }
+    PinnedPreviewScreen(
+        title = "תמונת טרייד", onBack = onBack,
+        preview = {
+            PreviewImage(bitmap)
+            Text("(דוגמה: בטרייד אמיתי יופיעו התמונות והלוגואים של השחקנים והקבוצות)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        },
+    ) {
+        SectionTitle("עיצוב מוכן")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TradeTemplates.presets.forEach { p ->
+                FilterChip(selected = st.templateId == p.id, onClick = { style { p.style.copy(canvas = it.canvas, label = it.label, font = it.font) } }, label = { Text(p.name) })
+            }
+        }
+        ChoiceRow("גודל התמונה", CanvasSize.entries, st.canvas, { it.label }) { c -> style { it.copy(canvas = c) } }
+
+        SectionTitle("הפס שבין השחקנים")
+        Text("רוחב הפס: ${st.stripWidth}%", style = MaterialTheme.typography.labelLarge)
+        Slider(st.stripWidth.toFloat(), { v -> style { it.copy(stripWidth = v.toInt()) } }, valueRange = 1f..12f)
+        Text(if (st.angle == 0) "נטייה: ישר" else "נטייה: ${st.angle}°", style = MaterialTheme.typography.labelLarge)
+        Slider(st.angle.toFloat(), { v -> style { it.copy(angle = v.toInt()) } }, valueRange = 0f..30f)
+        ColorRow("צבע הפס", stripColors, st.stripColor) { c -> style { it.copy(stripColor = c) } }
+
+        SectionTitle("צבעים")
+        SwitchRow("צבעי הקבוצות ברקע", st.useTeamColors) { v -> style { it.copy(useTeamColors = v) } }
+        if (!st.useTeamColors) ColorRow("רקע", bgColors, st.background) { c -> style { it.copy(background = c, text = if (Col.lum(c) > 0.5) 0xFF0B1220 else 0xFFFFFFFF) } }
+        ColorRow("צבע התווית", accentColors, st.accent) { c -> style { it.copy(accent = c) } }
+        ColorRow("צבע הטקסט", textColors, st.text) { c -> style { it.copy(text = c) } }
+
+        SectionTitle("מה להציג")
+        SwitchRow("שמות השחקנים", st.showNames) { v -> style { it.copy(showNames = v) } }
+        SwitchRow("לוגו ושם הקבוצה", st.showLogos) { v -> style { it.copy(showLogos = v) } }
+        SwitchRow("חצים (החלפה)", st.showArrows) { v -> style { it.copy(showArrows = v) } }
+        ChoiceRow("גופן", FontChoice.entries, st.font, { it.label }) { f -> style { it.copy(font = f) } }
+        OutlinedTextField(st.label, { v -> style { it.copy(label = v) } }, label = { Text("הכיתוב בתמונה") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+        OutlinedButton(onClick = onOpenImageSettings, modifier = Modifier.padding(top = 8.dp)) { Text("הבאנר וסימן המים: תבנית התמונה ›") }
+        TextButton(onClick = { style { TradeTemplates.byId(it.templateId).style.copy(canvas = it.canvas) } }) { Text("איפוס העיצוב הנוכחי") }
+    }
+}
+
+@Composable
+fun PlayerNamesScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val names by vm.playerNames.collectAsState()
+    var en by remember { mutableStateOf("") }
+    var he by remember { mutableStateOf("") }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
+        item {
+            TextButton(onClick = onBack) { Text("‹ חזרה") }
+            Text("מילון שמות שחקנים", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+            Text("בהודעות טרייד שמות השחקנים נכתבים בעברית. יש מילון מובנה של ${PlayerNames.builtIn.size} שחקנים. שחקן שלא במילון מופיע באנגלית (או בתעתיק אוטומטי), ואפשר לתקן אותו כאן או ישירות במסך הדיווח. מה שתכתוב נשמר לתמיד ומנצח את המילון המובנה.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+            OutlinedTextField(en, { en = it }, label = { Text("השם באנגלית (למשל Jalen Green)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(he, { he = it }, label = { Text("השם בעברית") }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true)
+            Button(
+                onClick = { if (en.isNotBlank() && he.isNotBlank()) { vm.savePlayerNames(names + (en.trim() to he.trim())); en = ""; he = "" } },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp), enabled = en.isNotBlank() && he.isNotBlank(),
+            ) { Text("הוסף / עדכן") }
+            SectionTitle("התיקונים שלך (${names.size})")
+            if (names.isEmpty()) Text("עוד אין תיקונים.", style = MaterialTheme.typography.bodyMedium)
+        }
+        items(names.entries.sortedBy { it.key }, key = { it.key }) { e ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(e.value, fontWeight = FontWeight.Bold); Text(e.key, style = MaterialTheme.typography.labelMedium) }
+                    TextButton(onClick = { vm.savePlayerNames(names - e.key) }) { Text("מחק") }
+                }
+            }
+        }
     }
 }
 

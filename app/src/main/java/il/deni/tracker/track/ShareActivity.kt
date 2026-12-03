@@ -49,7 +49,7 @@ class ShareActivity : ComponentActivity() {
                 if (item == null) Toast.makeText(this@ShareActivity, "הדיווח לא נמצא", Toast.LENGTH_SHORT).show()
                 else {
                     val settings = repo.newsSettings()
-                    val file = container.newsImage.render(item, settings.image)
+                    val file = container.newsImage.renderFor(item, settings)
                     WhatsAppShare.sendImage(this@ShareActivity, container.newsImage.uriFor(file), il.deni.tracker.news.NewsMessage.format(item, settings))
                     (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(newsId.hashCode())
                 }

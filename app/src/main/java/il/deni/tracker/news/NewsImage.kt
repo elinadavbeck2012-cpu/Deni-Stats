@@ -86,6 +86,9 @@ internal fun drawBanner(c: Canvas, w: Int, h: Int, style: ImageStyle) {
 
 /** Downloads the story photo and stamps the fixed banner template ("DENI AVDIJA|EB") on it. */
 class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkHttpClient()) {
+    private val tradeImage by lazy { il.deni.tracker.trade.TradeImage(ctx) }
+    val trades get() = tradeImage
+
 
     private suspend fun download(url: String): Bitmap? = withContext(Dispatchers.IO) {
         for (candidate in EspnNewsParser.imageCandidates(url)) {
@@ -199,6 +202,19 @@ class NewsImage(private val ctx: Context, private val client: OkHttpClient = OkH
     /** per photo: apply the ESPN-graphic cleanup (default yes) */
     fun cleanCustom(id: String) = !noCleanMarker(id).exists()
     fun setCleanCustom(id: String, on: Boolean) { if (on) noCleanMarker(id).delete() else noCleanMarker(id).createNewFile() }
+
+    /**
+     * The picture for a report: a trade we could read gets the two-player graphic (unless you picked a photo
+     * yourself); everything else gets the story photo with the banner.
+     */
+    suspend fun renderFor(item: NewsItem, s: NewsSettings): File {
+        if (item.kind == NewsKind.TRADE && item.trade != null && !hasCustomImage(item.id)) {
+            tradeImage.render(item, s.tradeImage, s.image)?.let { return it }
+        }
+        return render(item, s.image)
+    }
+
+    fun hasCustomImage(id: String) = customFile(id).let { it.exists() && it.length() > 0 }
 
     /** Photo + banner as a JPEG in the cache (cached per story, template and chosen photo). */
     suspend fun render(item: NewsItem, style: ImageStyle): File = withContext(Dispatchers.IO) {

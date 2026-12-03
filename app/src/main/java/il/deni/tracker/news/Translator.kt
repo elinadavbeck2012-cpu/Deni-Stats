@@ -18,6 +18,8 @@ interface Translator {
     suspend fun isModelReady(): Boolean
     /** One-time download (~30 MB) of the offline model. */
     suspend fun downloadModel(): Boolean
+    /** Hebrew spelling of an English name (best effort, null = unknown) */
+    suspend fun transliterate(name: String): String? = null
 }
 
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { c ->
@@ -45,6 +47,10 @@ class MlKitTranslator : Translator {
         client.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
         true
     } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+
+    override suspend fun transliterate(name: String): String? = try {
+        if (!downloadModel()) null else client.translate(name).await().trim().takeIf { r -> r.any { it in '\u0590'..'\u05FF' } && r.length <= name.length * 2 }
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
 
     override suspend fun translate(english: String): String? = try {
         if (!downloadModel()) null else {

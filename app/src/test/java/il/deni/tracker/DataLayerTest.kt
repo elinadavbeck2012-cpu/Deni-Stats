@@ -157,4 +157,43 @@ class OnCourtDerivationTest {
         assertEquals(5, d.players.count { it.teamCode == "NOP" && it.onCourt == true })
         assertTrue(d.summary.period >= 4)
     }
+
+    // ---- regression: "רבע 2" shown in the 4th quarter ----------------------------------------------------------
+
+    private fun liveBase() = GameSummary("401910084", 0, GameStatus.LIVE,
+        home = Side(TeamRef("LAC", "12")), away = Side(TeamRef("MIN", "16")))
+
+    @Test fun realLiveGame_periodClockAndOnCourt() {
+        val d = EspnParser.parseGameDetail(Fx.json("summary_live_min_lac.json"), liveBase(), 0)
+        assertEquals(GameStatus.LIVE, d.summary.status)
+        assertEquals(4, d.summary.period); assertEquals("2:58", d.summary.clock)
+        assertEquals(OnCourtMethod.ESPN_PBP_DERIVED, d.onCourtMethod)
+        assertEquals(5, d.players.count { it.teamCode == "LAC" && it.onCourt == true })
+        assertEquals(5, d.players.count { it.teamCode == "MIN" && it.onCourt == true })
+    }
+
+    @Test fun aLateCorrectedEarlierPlayWithAHugeSequenceNumberCannotMoveTheGameBackToQ2() {
+        // exactly what ESPN does: a Q2 play (clock 7:03) re-entered later gets a sequence number above every Q4 play
+        val txt = Fx.text("summary_live_min_lac.json").replaceFirst("\"plays\":[",
+            "\"plays\":[{\"id\":\"x\",\"sequenceNumber\":\"999999\",\"type\":{\"text\":\"Driving Layup Shot\"},\"period\":{\"number\":2},\"clock\":{\"displayValue\":\"7:03\"}},")
+        // and the header carries no period (as in a final) -> the plays have to be ordered by game time, not by sequence
+            .replace("\"displayClock\":\"2:58\",\"period\":4", "\"x\":0")
+        val d = EspnParser.parseGameDetail(parse(txt), liveBase(), 0)
+        assertEquals(4, d.summary.period)
+        assertNotEquals("7:03", d.summary.clock)
+    }
+
+    @Test fun liveHeaderIsTheSourceOfTruthForPeriodAndClock() {
+        val txt = Fx.text("summary_live_min_lac.json").replace("\"displayClock\":\"2:58\",\"period\":4", "\"displayClock\":\"5:11\",\"period\":3")
+        val d = EspnParser.parseGameDetail(parse(txt), liveBase(), 0)
+        assertEquals(3, d.summary.period); assertEquals("5:11", d.summary.clock)
+    }
+
+    @Test fun onCourtFallsBackToEspnActiveFlagsIfTheReplayIsInconsistent() {
+        // drop all substitutions: the replay would leave the starters (wrong), flags still say 5 -> keep consistent 5 per team
+        val txt = Fx.text("summary_live_min_lac.json").replace("\"Substitution\"", "\"Timeout\"")
+        val d = EspnParser.parseGameDetail(parse(txt), liveBase(), 0)
+        assertEquals(5, d.players.count { it.teamCode == "LAC" && it.onCourt == true })
+        assertEquals(5, d.players.count { it.teamCode == "MIN" && it.onCourt == true })
+    }
 }

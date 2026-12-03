@@ -51,12 +51,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val trade = kind == "trade"
                     val item = il.deni.tracker.news.NewsItem(
                         id = "test-$kind", publishedMs = now, headline = "TEST",
-                        lead = if (trade) "The Lakers and Mavericks have agreed to a trade that sends Luka Doncic to Los Angeles."
+                        lead = if (trade) "The Suns are trading Jalen Green to the Pelicans for Dejounte Murray, a second-round pick and a second-round swap."
                         else "Deni Avdija has agreed to a four-year, \$156 million contract extension with the Portland Trail Blazers.",
                         kind = if (trade) il.deni.tracker.news.NewsKind.TRADE else il.deni.tracker.news.NewsKind.REPORT,
-                        hebrew = if (trade) "הלייקרס והמאבריקס הסכימו על טרייד: לוקה דונציץ עובר ללייקרס"
+                        hebrew = if (trade) "הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'נטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני"
                         else "דני אבדיה חתם על חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס",
-                        teamCodes = if (trade) listOf("LAL", "DAL") else listOf("POR"),
+                        teamCodes = if (trade) listOf("PHX", "NOP") else listOf("POR"),
+                        athletes = if (trade) listOf(il.deni.tracker.trade.AthleteRef("4437244", "Jalen Green"), il.deni.tracker.trade.AthleteRef("3907497", "Dejounte Murray")) else emptyList(),
+                        trade = if (trade) il.deni.tracker.trade.TradeParser.parse("The Phoenix Suns are trading Jalen Green to the New Orleans Pelicans for Dejounte Murray, a second-round pick and a second-round swap") else null,
                     )
                     repo.saveNews(item); c.notifier.news(item); onResult("נשלחה התראת ${if (trade) "טרייד" else "דיווח"}. לחץ עליה כדי לפתוח.")
                 }
@@ -87,9 +89,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun applyNewsSchedule() { viewModelScope.launch { il.deni.tracker.news.NewsScheduler.apply(getApplication(), repo.newsSettings()) } }
     fun checkNowForNews() = il.deni.tracker.news.NewsScheduler.pollNow(getApplication())
+    val playerNames = repo.playerNamesFlow().state(emptyMap())
+    fun savePlayerNames(m: Map<String, String>) { viewModelScope.launch { repo.savePlayerNameOverrides(m) } }
+    /** after saving names: wait for the save, then rebuild the sentence with them */
+    fun rebuildTradeAfterNames(id: String) { viewModelScope.launch { kotlinx.coroutines.delay(150); repo.rebuildTradeText(id) } }
+    fun rebuildTrade(id: String) { viewModelScope.launch { repo.rebuildTradeText(id) } }
     fun setCustomMessage(id: String, text: String?) { viewModelScope.launch { repo.setCustomMessage(id, text) } }
     fun retranslate(id: String) { viewModelScope.launch { repo.retranslate(id) } }
-    suspend fun renderNewsImage(item: il.deni.tracker.news.NewsItem) = c.newsImage.render(item, _newsSettings.value.image)
+    suspend fun renderNewsImage(item: il.deni.tracker.news.NewsItem) = c.newsImage.renderFor(item, _newsSettings.value)
     val newsImage get() = c.newsImage
     val modelReady = MutableStateFlow<Boolean?>(null)
     val modelBusy = MutableStateFlow(false)

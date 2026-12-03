@@ -72,7 +72,7 @@ fun NewsDetailScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
             rev++
         }
     }
-    LaunchedEffect(item?.id, settings.image, rev) {
+    LaunchedEffect(item?.id, settings.image, settings.tradeImage, item?.trade, rev) {
         item?.let { bitmap = runCatching { BitmapFactory.decodeFile(vm.renderNewsImage(it).path) }.getOrNull() }
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp)) {
@@ -100,6 +100,7 @@ fun NewsDetailScreen(vm: MainViewModel, id: String, onBack: () -> Unit) {
                 Text("התרגום לא זמין (מודל התרגום לא הורד, או אין אינטרנט). מוצג הטקסט המקורי.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
                 OutlinedButton(onClick = { vm.retranslate(item.id) }) { Text("נסה לתרגם שוב") }
             }
+            if (item.kind == NewsKind.TRADE) TradeControls(vm, item, onChanged = { rev++ })
             Spacer(Modifier.height(12.dp))
             Button(onClick = { clipboard.setText(AnnotatedString(text)); Toast.makeText(ctx, "הועתק", Toast.LENGTH_SHORT).show() }, Modifier.fillMaxWidth()) { Text("העתק") }
             OutlinedButton(
@@ -250,4 +251,57 @@ fun ImageControls(vm: MainViewModel) {
         }
     }
     TextButton(onClick = { img { ImageStyle() } }) { Text("איפוס התבנית") }
+}
+
+
+/** Trade-only controls: fix Hebrew player names (remembered for next time) and pick the two players' photos. */
+@Composable
+private fun TradeControls(vm: MainViewModel, item: NewsItem, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val overrides by vm.playerNames.collectAsState()
+    val trade = item.trade
+    if (trade == null) {
+        Text("לא הצלחתי לפרק את הטרייד הזה לקבוצות ושחקנים, לכן מוצג תרגום אוטומטי ואין תמונת שני שחקנים. אפשר לערוך את ההודעה ידנית למעלה.",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+        return
+    }
+    SectionTitle("שמות השחקנים בעברית")
+    val names = trade.allPlayers()
+    val drafts = remember(item.id) { mutableStateMapOf<String, String>() }
+    names.forEach { en ->
+        val current = il.deni.tracker.trade.PlayerNames.lookup(en, overrides) ?: en
+        OutlinedTextField(
+            value = drafts[en] ?: current, onValueChange = { drafts[en] = it },
+            label = { Text(en) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
+    }
+    OutlinedButton(
+        onClick = {
+            val changed = names.filter { drafts[it] != null && drafts[it]!!.isNotBlank() }.associateWith { drafts[it]!!.trim() }
+            vm.savePlayerNames(overrides + changed)
+            vm.rebuildTradeAfterNames(item.id)
+            Toast.makeText(ctx, "נשמר בזיכרון, והטקסט נבנה מחדש", Toast.LENGTH_SHORT).show()
+        },
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+    ) { Text("שמור שמות ובנה מחדש את ההודעה") }
+    Text("שמות שתתקן נשמרים, ובטרייד הבא הם יהיו נכונים מראש (אפשר לראות הכול בהגדרות ← מילון שמות).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    SectionTitle("תמונות השחקנים")
+    val rightPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { Toast.makeText(ctx, if (vm.newsImage.trades.setCustom(item.id, true, uri)) "התמונה הוחלפה" else "לא הצלחתי לטעון", Toast.LENGTH_SHORT).show(); onChanged() }
+    }
+    val leftPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { Toast.makeText(ctx, if (vm.newsImage.trades.setCustom(item.id, false, uri)) "התמונה הוחלפה" else "לא הצלחתי לטעון", Toast.LENGTH_SHORT).show(); onChanged() }
+    }
+    val (rightName, leftName) = vm.newsImage.trades.keyPlayers(trade)
+    Text("הימני: ${rightName ?: "—"} · השמאלי: ${leftName ?: "—"}", style = MaterialTheme.typography.labelMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        OutlinedButton(onClick = { rightPicker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("תמונה לימני 📷") }
+        OutlinedButton(onClick = { leftPicker.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("תמונה לשמאלי 📷") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (vm.newsImage.trades.hasCustom(item.id, true)) TextButton(onClick = { vm.newsImage.trades.clearCustom(item.id, true); onChanged() }) { Text("איפוס ימני") }
+        if (vm.newsImage.trades.hasCustom(item.id, false)) TextButton(onClick = { vm.newsImage.trades.clearCustom(item.id, false); onChanged() }) { Text("איפוס שמאלי") }
+    }
+    Text("התמונות מ-ESPN (חיתוך שחקן שקוף). עיצוב הפס והצבעים: הגדרות ← תמונת טרייד.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

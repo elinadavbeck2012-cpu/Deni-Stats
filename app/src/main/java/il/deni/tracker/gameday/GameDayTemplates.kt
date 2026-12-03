@@ -116,41 +116,9 @@ object GameDayTemplates {
         if (s.showBanner) strip(c)
     }
 
-    /** Faint diagonal repetition of the banner text over the whole picture. */
-    private fun watermark(c: Ctx) = with(c) {
-        if (!banner.watermark) return@with
-        val text = banner.bannerText.uppercase()
-        val a = banner.watermarkOpacity.coerceIn(2, 40) / 100f
-        val tt = T(34 * u, Col.alpha(if (p.dark) 0xFFFFFFFF else 0xFF000000, a), true, false, Fam.SANS, TAlign.CENTER, 0.14f)
-        val stepX = g.measure(text, tt) + 150 * u
-        val stepY = 150 * u
-        g.save()
-        g.rotate(-28f, W / 2, H / 2)
-        var row = 0
-        var y = -H * 0.6f
-        while (y < H * 1.6f) {
-            var x = -W * 0.6f - if (row % 2 == 0) 0f else stepX / 2
-            while (x < W * 1.6f) { g.text(text, x, y, tt); x += stepX }
-            y += stepY; row++
-        }
-        g.restore()
-    }
+    private fun watermark(c: Ctx) = drawWatermark(c.g, c.banner, c.p.dark, c.u)
 
-    // ---- the DENI AVDIJA|EB strip ---------------------------------------------------------------------------
-
-    private fun strip(c: Ctx) {
-        val g = c.g; val b = c.banner
-        val box = BannerGeometry.box(g.h, b)
-        val top = b.position == BannerPosition.TOP
-        g.rect(0f, box.top, c.W, box.height, P(b.bannerColor))
-        if (b.accentStripe) {
-            val tt = g.h * 0.006f
-            g.rect(0f, if (top) box.top + box.height else box.top - tt, c.W, tt, P(0xFFFFFFFF))
-        }
-        val text = b.bannerText.uppercase()
-        val base = T(box.height * 0.52f, b.textColor, true, false, Fam.SANS, TAlign.CENTER, 0.06f)
-        g.text(text, c.W / 2, box.top + box.height / 2, c.fit(text, base, c.W * 0.9f))
-    }
+    private fun strip(c: Ctx) = drawStrip(c.g, c.banner)
 
     // ================================ 1. classic =====================================================================
 

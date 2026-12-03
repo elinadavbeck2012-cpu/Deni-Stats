@@ -24,6 +24,10 @@ data class NewsItem(
     val teamCodes: List<String> = emptyList(),
     /** a message you wrote/edited yourself: used as is (null = built from the template) */
     val customMessage: String? = null,
+    /** players ESPN tagged on the article (for trade photos) */
+    val athletes: List<il.deni.tracker.trade.AthleteRef> = emptyList(),
+    /** parsed trade (teams, players, picks), when this is a trade we could read */
+    val trade: il.deni.tracker.trade.TradeInfo? = null,
 )
 
 enum class BannerPosition(val label: String) { BOTTOM("למטה"), TOP("למעלה") }
@@ -63,4 +67,6 @@ data class NewsSettings(
     val reportTemplate: String = DEFAULT_MESSAGE_TEMPLATE,
     val tradeTemplate: String = DEFAULT_MESSAGE_TEMPLATE,
     val image: ImageStyle = ImageStyle(),
+    /** the look of the trade graphic (two players + white strip) */
+    val tradeImage: il.deni.tracker.gameday.TradeStyle = il.deni.tracker.gameday.TradeStyle(),
 )

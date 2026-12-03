@@ -68,3 +68,49 @@ class GameDayRenderTest {
         ImageIO.write(render(GameDayTemplates.byId("neon").defaults.copy(useTeamColors = true, nameLang = NameLang.HE)), "png", File(out, "gd-neon-he.png"))
     }
 }
+
+class TradeRenderTest {
+    private fun headshot(shirt: Int): Img {
+        // stand-in for ESPN's transparent 350x254 upper-body cut-out
+        val w = 350; val h = 254
+        val bi = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+        val g = bi.createGraphics(); g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g.color = Color(0xC68642); g.fillOval(125, 12, 100, 120)              // head
+        g.color = Color(shirt); g.fillRoundRect(55, 125, 240, 129, 90, 90)    // shoulders / jersey
+        g.color = Color(0xC68642); g.fillRect(160, 118, 30, 30)               // neck
+        g.dispose(); return Img(w, h, bi)
+    }
+
+    private fun logo(c1: Int, c2: Int, text: String): Img {
+        val s = 300; val bi = BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB); val g = bi.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON); g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.color = Color(c1); g.fillOval(10, 10, s - 20, s - 20); g.color = Color(c2); g.stroke = java.awt.BasicStroke(16f); g.drawOval(28, 28, s - 56, s - 56)
+        g.color = Color.WHITE; g.font = java.awt.Font("SansSerif", java.awt.Font.BOLD, 84); val fm = g.fontMetrics; g.drawString(text, (s - fm.stringWidth(text)) / 2, s / 2 + fm.ascent / 2 - 6)
+        g.dispose(); return Img(s, s, bi)
+    }
+
+    private fun data(photos: Boolean = true): TradeData {
+        val (pp, ps) = TeamColors.of("PHX"); val (np, ns) = TeamColors.of("NOP")
+        return TradeData(
+            right = TradeSide("PHX", "SUNS", "Jalen Green", pp, ps, if (photos) headshot(0xE56020) else null, if (photos) logo(0xE56020.toInt(), 0x1D1160, "PHX") else null),
+            left = TradeSide("NOP", "PELICANS", "Dejounte Murray", np, ns, if (photos) headshot(0x0C2340) else null, if (photos) logo(0x0C2340, 0xC8102E, "NOP") else null),
+        )
+    }
+
+    private fun render(s: TradeStyle, d: TradeData = data()): BufferedImage {
+        val g = Java2dGfx(s.canvas.w, s.canvas.h); TradeTemplates.render(g, d, s, ImageStyle()); return g.image
+    }
+
+    @Test fun everyPresetAndCanvasRenders() {
+        for (p in TradeTemplates.presets) for (c in CanvasSize.entries) assertEquals(c.h, render(p.style.copy(canvas = c)).height)
+        render(TradeStyle(showNames = false, showLogos = false, showArrows = false), data(photos = false))
+        render(TradeStyle(stripWidth = 14, angle = 30))
+    }
+
+    @Test fun writePreviewPngs() {
+        val out = System.getenv("DENI_OUT_DIR"); assumeTrue(out != null)
+        for (p in TradeTemplates.presets) ImageIO.write(render(p.style), "png", File(out, "trade-${p.id}.png"))
+        ImageIO.write(render(TradeStyle(canvas = CanvasSize.STORY)), "png", File(out, "trade-story.png"))
+        ImageIO.write(render(TradeStyle(), data(photos = false)), "png", File(out, "trade-nophoto.png"))
+    }
+}

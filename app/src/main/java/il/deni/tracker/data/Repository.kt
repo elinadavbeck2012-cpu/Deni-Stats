@@ -37,6 +37,7 @@ class Repository(
         const val KEY_NEWS_SETTINGS = "news_settings"
         const val KEY_GAMEDAY = "gameday_settings"
         const val KEY_UPDATE = "update_settings"
+        const val KEY_PLAYER_NAMES = "player_names_user"
         fun gameKey(id: String) = "game:$id"
         fun messageKey(id: String) = "message:$id"
     }
@@ -235,6 +236,32 @@ class Repository(
     suspend fun updateSettings(): il.deni.tracker.update.UpdateSettings = read<il.deni.tracker.update.UpdateSettings>(KEY_UPDATE)?.value ?: il.deni.tracker.update.UpdateSettings()
     suspend fun saveUpdateSettings(s: il.deni.tracker.update.UpdateSettings) = put(KEY_UPDATE, s)
 
+    // ---- player names (Hebrew spellings you corrected) ----------------------------------------------
+
+    fun playerNamesFlow(): Flow<Map<String, String>> = flow<Map<String, String>>(KEY_PLAYER_NAMES).map { it?.value.orEmpty() }
+    suspend fun playerNameOverrides(): Map<String, String> = read<Map<String, String>>(KEY_PLAYER_NAMES)?.value.orEmpty()
+    suspend fun savePlayerNameOverrides(m: Map<String, String>) = put(KEY_PLAYER_NAMES, m)
+
+    /** dictionary -> your corrections -> on-device transliteration -> the English name */
+    private suspend fun hebrewName(name: String, overrides: Map<String, String>): String =
+        il.deni.tracker.trade.PlayerNames.lookup(name, overrides)
+            ?: translator?.transliterate(name)?.takeIf { il.deni.tracker.trade.PlayerNames.hasHebrew(it) }
+            ?: name
+
+    /** The Hebrew trade sentence in the "הסאנס מעבירים את … בטרייד ל… תמורת …" style. */
+    suspend fun tradeHebrew(t: il.deni.tracker.trade.TradeInfo): String {
+        val ov = playerNameOverrides()
+        val resolved = t.allPlayers().associateWith { hebrewName(it, ov) }
+        return il.deni.tracker.trade.TradeHebrew.compose(t) { resolved[it] ?: it }
+    }
+
+    /** Rebuild a trade's Hebrew text (e.g. after you added a player name to the dictionary). */
+    suspend fun rebuildTradeText(id: String): il.deni.tracker.news.NewsItem? {
+        val item = newsItems().firstOrNull { it.id == id } ?: return null
+        val t = item.trade ?: return item
+        return item.copy(hebrew = tradeHebrew(t)).also { storeNews(it) }
+    }
+
     // ---- game day -----------------------------------------------------------------------------------
 
     suspend fun gameDaySettings(): il.deni.tracker.gameday.GameDaySettings = read<il.deni.tracker.gameday.GameDaySettings>(KEY_GAMEDAY)?.value ?: il.deni.tracker.gameday.GameDaySettings()
@@ -281,7 +308,7 @@ class Repository(
             seen += e.id
             if (item == null) continue
             if (settings.onlyDeniAndTeam && !relevantToDeni(item, me)) continue
-            val full = item.copy(hebrew = translator?.translate(item.lead))
+            val full = item.copy(hebrew = item.trade?.let { tradeHebrew(it) } ?: translator?.translate(item.lead))
             storeNews(full)
             out += full
         }
