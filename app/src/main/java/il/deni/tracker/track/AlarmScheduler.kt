@@ -64,7 +64,7 @@ class AlarmScheduler(private val ctx: Context) {
         }
         val ids = HashSet<String>()
         if (s.enabled) for (g in games) {
-            val fire = g.startUtcMs - s.leadMinutes * 60_000L
+            val fire = il.deni.tracker.gameday.GameDayTiming.fireTime(g.startUtcMs, s)
             if (g.status == GameStatus.SCHEDULED && fire > nowMs && g.startUtcMs - nowMs < HORIZON_MS) {
                 setExact(fire, pi(ACTION_GAMEDAY, GameDayReceiver::class.java, g.id, PendingIntent.FLAG_UPDATE_CURRENT)!!)
                 ids += g.id

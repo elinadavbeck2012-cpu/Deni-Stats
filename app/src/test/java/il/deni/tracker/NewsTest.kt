@@ -289,3 +289,34 @@ class GameDaySettingsCompatTest {
         assertEquals("neon", round.style.templateId); assertTrue(round.style.useTeamColors)
     }
 }
+
+class GameDayTimingTest {
+    private fun t(iso: String) = il.deni.tracker.domain.Time.parseIso(iso)
+    private fun israel(ms: Long) = il.deni.tracker.domain.Time.israel(ms).toLocalDateTime().toString()
+    private val clock20 = il.deni.tracker.gameday.GameDaySettings(timing = il.deni.tracker.gameday.GameDayTimingMode.CLOCK, clockHour = 20, clockMinute = 0)
+
+    @Test fun hoursBeforeIsUnchanged() {
+        val start = t("2026-12-04T03:00Z")
+        assertEquals(start - 365 * 60_000L, il.deni.tracker.gameday.GameDayTiming.fireTime(start, il.deni.tracker.gameday.GameDaySettings()))
+        assertEquals(start - 90 * 60_000L, il.deni.tracker.gameday.GameDayTiming.fireTime(start, il.deni.tracker.gameday.GameDaySettings(leadMinutes = 90)))
+    }
+
+    @Test fun fixedClockTimeIsTheEveningBeforeForANightGame() {
+        // 03:00 UTC = 05:00 Israel on the 4th -> 20:00 Israel on the 3rd
+        assertEquals("2026-12-03T20:00", israel(il.deni.tracker.gameday.GameDayTiming.fireTime(t("2026-12-04T03:00Z"), clock20)))
+    }
+
+    @Test fun fixedClockTimeSameDayWhenTheGameIsLater() {
+        // 20:30 Israel -> 20:00 the same day (30 min before)
+        assertEquals("2026-12-03T20:00", israel(il.deni.tracker.gameday.GameDayTiming.fireTime(t("2026-12-03T18:30Z"), clock20)))
+        // 20:10 Israel is less than 15 min after 20:00 -> the previous day, so it never fires right at tip-off
+        assertEquals("2026-12-02T20:00", israel(il.deni.tracker.gameday.GameDayTiming.fireTime(t("2026-12-03T18:10Z"), clock20)))
+        // 22:00 game, 20:00 -> same day, two hours before
+        assertEquals("2026-12-03T20:00", israel(il.deni.tracker.gameday.GameDayTiming.fireTime(t("2026-12-03T20:00Z"), clock20)))
+    }
+
+    @Test fun labels() {
+        assertEquals("6 שעות ו-5 דק׳ לפני המשחק", il.deni.tracker.gameday.GameDayTiming.label(il.deni.tracker.gameday.GameDaySettings()))
+        assertEquals("בשעה 20:00 (שעון ישראל)", il.deni.tracker.gameday.GameDayTiming.label(clock20))
+    }
+}

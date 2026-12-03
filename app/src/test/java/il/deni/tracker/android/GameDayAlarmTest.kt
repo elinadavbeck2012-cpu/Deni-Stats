@@ -47,3 +47,18 @@ class GameDayAlarmTest {
         assertTrue(shadowOf(am).scheduledAlarms.isEmpty())
     }
 }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class GameDayClockAlarmTest {
+    @Test fun fixedClockTimeSchedulesAtThatTimeInIsraelTime() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val game = GameSummary("a", Time.parseIso("2026-12-04T03:00Z"), GameStatus.SCHEDULED, home = Side(TeamRef("POR")), away = Side(TeamRef("GSW")))
+        AlarmScheduler(app).rescheduleGameDay(listOf(game),
+            GameDaySettings(timing = il.deni.tracker.gameday.GameDayTimingMode.CLOCK, clockHour = 20, clockMinute = 0), Time.parseIso("2026-12-01T12:00Z"))
+        val alarms = shadowOf(am).scheduledAlarms
+        assertEquals(1, alarms.size)
+        assertEquals("2026-12-03T20:00", Time.israel(alarms[0].triggerAtMs).toLocalDateTime().toString())
+    }
+}

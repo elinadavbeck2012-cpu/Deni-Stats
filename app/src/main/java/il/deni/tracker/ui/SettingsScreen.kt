@@ -106,7 +106,7 @@ fun SettingsScreen(vm: MainViewModel, onOpen: (String) -> Unit) {
             NavCard("עיצוב הודעת המשחק", "עכשיו: $styleName") { onOpen("settings/message") }
             NavCard("דיווחי שאמז צ'רניה", if (news.enabled) "פעיל · בדיקה כל ${news.intervalMin} דק׳" else "כבוי") { onOpen("settings/news") }
             val gd by vm.gameDay.collectAsState()
-            NavCard("גיים דיי (הודעה + תמונה לפני משחק)", if (gd.enabled) "התראה ${leadLabel(gd.leadMinutes)} לפני המשחק" else "כבוי") { onOpen("settings/gameday") }
+            NavCard("גיים דיי (הודעה + תמונה לפני משחק)", if (gd.enabled) "התראה ${GameDayTiming.label(gd)}" else "כבוי") { onOpen("settings/gameday") }
             val upd by vm.update.collectAsState()
             NavCard("עדכוני האפליקציה והיסטוריית גרסאות",
                 "גרסה ${vm.installedVersion}" + if (upd is MainViewModel.UpdateUi.Available) " · עדכון זמין 🆕" else "") { onOpen("settings/updates") }
@@ -312,7 +312,7 @@ fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSett
                 PreviewText(il.deni.tracker.gameday.GameDayMessage.format(sampleGame, code, g))
                 Card(Modifier.padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text("🔴 דני אבדיה · ${if (g.enabled) "${leadLabel(g.leadMinutes)} לפני" else "כבוי"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("🔴 דני אבדיה · ${if (g.enabled) GameDayTiming.label(g) else "כבוי"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("יום משחק 🏀🇮🇱", fontWeight = FontWeight.Bold)
                         Text(il.deni.tracker.gameday.GameDayMessage.notificationText(sampleGame, code))
                         Text("שלח לערוץ", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
@@ -354,8 +354,8 @@ fun GameDaySettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenImageSett
 
         SectionTitle("התראה והודעה")
         SwitchRow("התראת גיים דיי לפני כל משחק", g.enabled) { v -> vm.saveGameDay(g.copy(enabled = v)) }
-        ChoiceRow("כמה זמן לפני המשחק", listOf(365, 180, 120, 60, 30), g.leadMinutes, { leadLabel(it) }) { m -> vm.saveGameDay(g.copy(leadMinutes = m)) }
-        Text("ברירת המחדל: 6 שעות ו-5 דקות לפני תחילת המשחק.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ChoiceRow("מתי תגיע ההתראה", GameDayTimingMode.entries, g.timing, { it.label }) { m -> vm.saveGameDay(g.copy(timing = m)) }
+        GameDayTimingPicker(g, nextGame) { vm.saveGameDay(it) }
         OutlinedTextField(g.messageHeader, { v -> vm.saveGameDay(g.copy(messageHeader = v)) }, label = { Text("כותרת ההודעה (בין כוכביות)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
     }
 }
@@ -438,6 +438,49 @@ fun PlayerNamesScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
     }
+}
+
+/** Roulette wheels: hours + minutes BEFORE the game, or a fixed clock time (Israel time). */
+@Composable
+private fun GameDayTimingPicker(g: GameDaySettings, nextGame: GameSummary?, onChange: (GameDaySettings) -> Unit) {
+    val before = g.timing == GameDayTimingMode.BEFORE
+    val hours = remember(before) { (0..(if (before) 24 else 23)).map { if (before) "$it" else "%02d".format(it) } }
+    val minutes = remember { (0..55 step 5).map { "%02d".format(it) } }
+    val h = if (before) g.leadMinutes / 60 else g.clockHour
+    val m = if (before) g.leadMinutes % 60 else g.clockMinute
+    fun set(nh: Int, nm: Int) = onChange(
+        if (before) g.copy(leadMinutes = (nh * 60 + nm).coerceAtLeast(5)) else g.copy(clockHour = nh, clockMinute = nm)
+    )
+    Text(if (before) "כמה שעות ודקות לפני תחילת המשחק:" else "באיזו שעה (שעון ישראל) תגיע ההתראה:", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp))
+    // hours:minutes always read left to right
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+        key(before) { // new wheels when the mode changes (different number of hours)
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (before) "שעות" else "שעה", style = MaterialTheme.typography.labelMedium)
+                WheelPicker(hours, h.coerceIn(0, hours.lastIndex), { set(it, m) })
+            }
+            Text(":", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 6.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("דקות", style = MaterialTheme.typography.labelMedium)
+                WheelPicker(minutes, (m / 5).coerceIn(0, minutes.lastIndex), { set(h, it * 5) })
+            }
+        }
+        }
+    }
+    if (before) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(365, 240, 180, 120, 60, 30).forEach { mins ->
+                AssistChip(onClick = { onChange(g.copy(leadMinutes = mins)) }, label = { Text("%d:%02d".format(mins / 60, mins % 60)) })
+            }
+        }
+    }
+    Text("ההתראה תגיע: ${GameDayTiming.label(g)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+    nextGame?.let {
+        val fire = GameDayTiming.fireTime(it.startUtcMs, g)
+        Text("למשחק הבא (${Time.shortDay(it.startUtcMs)} ${Time.hour(it.startUtcMs)}): ${Time.shortDay(fire)} ב-${Time.hour(fire)}", style = MaterialTheme.typography.bodyMedium)
+    }
+    if (!before) Text("בשעה הזו, בפעם האחרונה שהיא מגיעה לפני המשחק. למשל משחק ב-05:00 עם 20:00 = 20:00 בערב שלפני.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 // ================================ image template ====================================================
