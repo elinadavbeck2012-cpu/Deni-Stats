@@ -242,16 +242,19 @@ class Repository(
     suspend fun playerNameOverrides(): Map<String, String> = read<Map<String, String>>(KEY_PLAYER_NAMES)?.value.orEmpty()
     suspend fun savePlayerNameOverrides(m: Map<String, String>) = put(KEY_PLAYER_NAMES, m)
 
-    /** dictionary -> your corrections -> on-device transliteration -> the English name */
-    private suspend fun hebrewName(name: String, overrides: Map<String, String>): String =
-        il.deni.tracker.trade.PlayerNames.lookup(name, overrides)
-            ?: translator?.transliterate(name)?.takeIf { il.deni.tracker.trade.PlayerNames.hasHebrew(it) }
-            ?: name
+    /** Translate a report; player names are protected and written as they sound (never translated). */
+    suspend fun translateReport(item: il.deni.tracker.news.NewsItem): String? {
+        val tr = translator ?: return null
+        val ov = playerNameOverrides()
+        val prot = il.deni.tracker.trade.NamesProtector.protect(item.lead, item.athletes) { il.deni.tracker.trade.PlayerNames.resolve(it, ov) }
+        val out = tr.translate(prot.text) ?: return null
+        return il.deni.tracker.trade.NamesProtector.restore(out, prot)
+    }
 
     /** The Hebrew trade sentence in the "הסאנס מעבירים את … בטרייד ל… תמורת …" style. */
     suspend fun tradeHebrew(t: il.deni.tracker.trade.TradeInfo): String {
         val ov = playerNameOverrides()
-        val resolved = t.allPlayers().associateWith { hebrewName(it, ov) }
+        val resolved = t.allPlayers().associateWith { il.deni.tracker.trade.PlayerNames.resolve(it, ov) }
         return il.deni.tracker.trade.TradeHebrew.compose(t) { resolved[it] ?: it }
     }
 
@@ -308,7 +311,7 @@ class Repository(
             seen += e.id
             if (item == null) continue
             if (settings.onlyDeniAndTeam && !relevantToDeni(item, me)) continue
-            val full = item.copy(hebrew = item.trade?.let { tradeHebrew(it) } ?: translator?.translate(item.lead))
+            val full = item.copy(hebrew = item.trade?.let { tradeHebrew(it) } ?: translateReport(item))
             storeNews(full)
             out += full
         }
@@ -320,7 +323,7 @@ class Repository(
     /** Translate again (e.g. after the offline model finished downloading). */
     suspend fun retranslate(id: String): il.deni.tracker.news.NewsItem? {
         val item = newsItems().firstOrNull { it.id == id } ?: return null
-        val he = translator?.translate(item.lead) ?: return item
+        val he = (item.trade?.let { tradeHebrew(it) } ?: translateReport(item)) ?: return item
         return item.copy(hebrew = he).also { storeNews(it) }
     }
 

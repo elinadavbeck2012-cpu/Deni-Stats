@@ -16,7 +16,7 @@ class TradeTest {
         assertEquals(listOf("Jalen Green"), t.players)
         assertEquals(listOf(AssetKind.PLAYER, AssetKind.PICK, AssetKind.SWAP), t.assets.map { it.kind })
         assertEquals(
-            "הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'נטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני",
+            "הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'אנטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני",
             TradeHebrew.compose(t, names),
         )
         assertEquals(listOf("Jalen Green", "Dejounte Murray"), t.allPlayers())
@@ -55,7 +55,9 @@ class TradeTest {
 
     @Test fun unknownPlayersStayInEnglishUntilYouAddThem() {
         val t = TradeParser.parse("The Suns are trading Some Newguy to the Pelicans for Another Rookie")!!
-        assertEquals("הסאנס מעבירים את Some Newguy בטרייד לפליקנס תמורת Another Rookie", TradeHebrew.compose(t, names))
+        // not in the dictionary: written as it SOUNDS in Hebrew letters (never translated, never left in English)
+        assertEquals("הסאנס מעבירים את ${Transliterator.hebrew("Some Newguy")} בטרייד לפליקנס תמורת ${Transliterator.hebrew("Another Rookie")}", TradeHebrew.compose(t) { PlayerNames.resolve(it, emptyMap()) })
+        assertFalse(TradeHebrew.compose(t) { PlayerNames.resolve(it, emptyMap()) }.contains("Newguy"))
         val mine = mapOf("Some Newguy" to "סאם ניוגאי")
         assertEquals("סאם ניוגאי", PlayerNames.lookup("some newguy", mine)) // case-insensitive, your corrections win
         assertEquals("ג'יילן גרין", PlayerNames.lookup("Jalen Green", emptyMap()))
@@ -80,7 +82,7 @@ class TradeFromRealArticleTest {
         val t = item.trade!!
         assertEquals("PHX", t.fromCode); assertEquals("NOP", t.toCode)
         val he = TradeHebrew.compose(t) { PlayerNames.lookup(it, emptyMap()) ?: it }
-        assertEquals("הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'נטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני", he)
+        assertEquals("הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'אנטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני", he)
         // and the finished WhatsApp message in the format you wrote
         val msg = il.deni.tracker.news.NewsMessage.format(item.copy(hebrew = he), il.deni.tracker.news.NewsSettings())
         assertEquals("*טרייד בNBA🚨:*\n$he", msg)
@@ -104,10 +106,44 @@ class TradeRepositoryTest {
         val sentence = "The Phoenix Suns are trading Jalen Green to the New Orleans Pelicans for Dejounte Murray, a second-round pick and a second-round swap, sources told ESPN."
         val item = il.deni.tracker.news.NewsItem("t1", nowMs, "h", "lead", il.deni.tracker.news.NewsKind.TRADE, hebrew = "ישן", trade = TradeParser.parse(sentence))
         r.saveNews(item)
-        assertEquals("הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'נטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני", r.rebuildTradeText("t1")!!.hebrew)
+        assertEquals("הסאנס מעבירים את ג'יילן גרין בטרייד לפליקנס תמורת דז'אנטה מארי, בחירת סיבוב שני והחלפת בחירת סיבוב שני", r.rebuildTradeText("t1")!!.hebrew)
         // you correct a spelling once -> it is used from now on
         r.savePlayerNameOverrides(mapOf("Jalen Green" to "ג'יילן גרין (תיקון)"))
         assertTrue(r.rebuildTradeText("t1")!!.hebrew!!.contains("ג'יילן גרין (תיקון)"))
         assertEquals(mapOf("Jalen Green" to "ג'יילן גרין (תיקון)"), r.playerNameOverrides())
+    }
+}
+
+
+class NamesAreNeverTranslatedTest {
+    private fun resolve(n: String) = PlayerNames.resolve(n, emptyMap())
+
+    @Test fun phoneticSpellingNotTranslation() {
+        assertEquals("ג'יילן גרין", Transliterator.hebrew("Jalen Green")) // NOT "ג'יילן ירוק"
+        assertEquals("ג'ייסון טייטום", Transliterator.hebrew("Jayson Tatum"))
+        assertEquals("אנתוני דייויס", Transliterator.hebrew("Anthony Davis"))
+        assertEquals("ג'ימי באטלר", Transliterator.hebrew("Jimmy Butler"))
+        assertEquals("ברוס בראון", Transliterator.hebrew("Bruce Brown")) // "Brown" is not "חום"
+        assertEquals("גארי טרנט ג'וניור", Transliterator.hebrew("Gary Trent Jr."))
+        assertTrue(Transliterator.hebrew("Austin Reaves").startsWith("או"))
+        assertEquals("דז'אנטה מארי", resolve("Dejounte Murray")) // the spelling you gave wins (dictionary)
+        assertTrue(Transliterator.hebrew("Sam Newguy").none { it in 'a'..'z' }) // only Hebrew letters
+    }
+
+    @Test fun reportNamesAreProtectedFromTheTranslator() {
+        val athletes = listOf(AthleteRef("4437244", "Jalen Green"), AthleteRef("3907497", "Dejounte Murray"))
+        val r = NamesProtector.protect("Jalen Green has agreed to a deal. Green said Murray was great, and Rob Dillingham signed.", athletes, ::resolve)
+        assertFalse(r.text.contains("Green")); assertFalse(r.text.contains("Murray")); assertFalse(r.text.contains("Dillingham"))
+        // a (fake) translator that turns every English word into "X": the names must come back untouched
+        val translated = r.text.replace(Regex("XQPLAYER\\d+QX|[A-Za-z]+")) { if (it.value.startsWith("XQPLAYER")) it.value else "x" }
+        val out = NamesProtector.restore(translated, r)
+        assertTrue(out, out.contains("ג'יילן גרין")); assertTrue(out, out.contains("גרין said".replace(" said", "")))
+        assertTrue(out, out.contains("מארי")); assertTrue(out, out.contains("רוב דילינגהם"))
+        assertFalse(out.contains("ירוק"))
+    }
+
+    @Test fun teamsAndCalendarWordsAreLeftForTheirOwnHandling() {
+        val r = NamesProtector.protect("The Golden State Warriors and Trail Blazers met on Sunday night in Los Angeles.", emptyList(), ::resolve)
+        assertTrue(r.hebrew.isEmpty()); assertTrue(r.text.contains("Golden State"))
     }
 }

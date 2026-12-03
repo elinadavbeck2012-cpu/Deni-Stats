@@ -5,6 +5,10 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.7", "03.12.2026", listOf(
+            "שמות שחקנים לא מתורגמים יותר: הם נכתבים בעברית כמו שהם נשמעים באנגלית (ג'יילן גרין, לא \"ג'יילן ירוק\"), בטרייד ובדיווחים רגילים",
+            "תעתיק פונטי אוטומטי לשחקנים שלא במילון, והאיות \"דז'אנטה מארי\" תוקן במילון",
+        )),
         Release("1.6", "03.12.2026", listOf(
             "תיקון באג: בזמן משחק הוצג רבע ישן (למשל רבע 2 ברבע הרביעי). עכשיו הרבע והשעון נלקחים מהכותרת החיה של ESPN",
             "בהתראת המעקב כשדני על המגרש מופיעים גם נקודות, ריבאונדים ואסיסטים",

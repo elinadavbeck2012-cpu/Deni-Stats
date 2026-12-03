@@ -215,7 +215,7 @@ class NewsPollingTest {
         forgetSeen(dao, "50650920") // and an Associated Press item
         val found = r.pollNews()
         assertEquals(listOf("50649672"), found.map { it.id })
-        assertTrue(found[0].hebrew!!.startsWith("עברית: Luka Doncic urged"))
+        assertTrue(found[0].hebrew!!, found[0].hebrew!!.startsWith("עברית: לוקה דונצ'יץ' urged")) // the name is written as it sounds, never machine-translated
         assertEquals(1, r.newsItems().size)
         assertTrue("already seen now", r.pollNews().isEmpty())
     }

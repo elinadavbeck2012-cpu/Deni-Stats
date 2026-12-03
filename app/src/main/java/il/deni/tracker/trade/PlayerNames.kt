@@ -20,5 +20,8 @@ object PlayerNames {
     fun lookup(name: String, overrides: Map<String, String>): String? =
         overrides.entries.firstOrNull { key(it.key) == key(name) }?.value ?: builtIn[key(name)]
 
+    /** dictionary -> your corrections -> phonetic transliteration. Never a translation. */
+    fun resolve(name: String, overrides: Map<String, String>): String = lookup(name, overrides) ?: Transliterator.hebrew(name)
+
     fun hasHebrew(s: String) = s.any { it in '\u0590'..'\u05FF' }
 }
