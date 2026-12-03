@@ -222,8 +222,8 @@ fun MessageSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 // ================================ Shams reports ====================================================
 
 private val sampleReport = NewsItem(
-    "s1", 0, "Sources: Deni Avdija signs", "Deni Avdija has agreed to a four-year, \$156 million contract extension with the Portland Trail Blazers.",
-    NewsKind.REPORT, "דני אבדיה חתם על חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס", teamCodes = listOf("POR"),
+    "s1", 0, "Sources: Kings fire Doug Christie", "The Sacramento Kings have fired head coach Doug Christie after a disappointing 2-19 start to the season.",
+    NewsKind.REPORT, "סקרמנטו קינגס פיטרו את המאמן הראשי שלהם - דאג קריסטי לאחר שהתחיל את העונה עם הקינגס על 2-19😬", teamCodes = listOf("SAC"),
 )
 private val sampleTrade = NewsItem(
     "s2", 0, "Sources: Lakers acquire Doncic", "The Lakers and Mavericks have agreed to a trade that sends Luka Doncic to Los Angeles.",

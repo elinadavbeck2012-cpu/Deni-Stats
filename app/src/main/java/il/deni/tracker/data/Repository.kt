@@ -242,6 +242,13 @@ class Repository(
     suspend fun playerNameOverrides(): Map<String, String> = read<Map<String, String>>(KEY_PLAYER_NAMES)?.value.orEmpty()
     suspend fun savePlayerNameOverrides(m: Map<String, String>) = put(KEY_PLAYER_NAMES, m)
 
+    /** The short Hebrew wording for common report types (firing, contract, injury, waive, hire), or null. */
+    suspend fun composeReport(item: il.deni.tracker.news.NewsItem): String? {
+        val ov = playerNameOverrides()
+        val src = item.storyLead.ifBlank { item.lead }
+        return il.deni.tracker.trade.ReportComposer.compose(src, newsSettings().reportEmoji) { il.deni.tracker.trade.PlayerNames.resolve(it, ov) }?.text
+    }
+
     /** Translate a report; player names are protected and written as they sound (never translated). */
     suspend fun translateReport(item: il.deni.tracker.news.NewsItem): String? {
         val tr = translator ?: return null
@@ -311,7 +318,7 @@ class Repository(
             seen += e.id
             if (item == null) continue
             if (settings.onlyDeniAndTeam && !relevantToDeni(item, me)) continue
-            val full = item.copy(hebrew = item.trade?.let { tradeHebrew(it) } ?: translateReport(item))
+            val full = item.copy(hebrew = item.trade?.let { tradeHebrew(it) } ?: composeReport(item) ?: translateReport(item))
             storeNews(full)
             out += full
         }
@@ -323,7 +330,7 @@ class Repository(
     /** Translate again (e.g. after the offline model finished downloading). */
     suspend fun retranslate(id: String): il.deni.tracker.news.NewsItem? {
         val item = newsItems().firstOrNull { it.id == id } ?: return null
-        val he = (item.trade?.let { tradeHebrew(it) } ?: translateReport(item)) ?: return item
+        val he = (item.trade?.let { tradeHebrew(it) } ?: composeReport(item) ?: translateReport(item)) ?: return item
         return item.copy(hebrew = he).also { storeNews(it) }
     }
 

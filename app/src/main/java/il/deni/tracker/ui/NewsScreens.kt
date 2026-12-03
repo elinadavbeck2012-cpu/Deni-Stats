@@ -176,6 +176,9 @@ fun NewsControls(vm: MainViewModel) {
         Text("רק דיווחים על דני או על הקבוצה שלו", Modifier.weight(1f)); Switch(s.onlyDeniAndTeam, { v -> upd { it.copy(onlyDeniAndTeam = v) } })
     }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("אימוג'י קטן בסוף דיווח קצר (😬 פיטורים, 🤕 פציעה, 💰 חוזה...)", Modifier.weight(1f)); Switch(s.reportEmoji, { v -> upd { it.copy(reportEmoji = v) } })
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("הוסף את הטקסט המקורי באנגלית מתחת", Modifier.weight(1f)); Switch(s.includeEnglish, { v -> upd { it.copy(includeEnglish = v) } })
     }
     OutlinedTextField(s.reportHeader, { v -> upd { it.copy(reportHeader = v) } }, label = { Text("כותרת דיווח (בין כוכביות)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)

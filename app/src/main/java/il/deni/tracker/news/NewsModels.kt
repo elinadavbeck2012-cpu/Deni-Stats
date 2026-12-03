@@ -24,6 +24,8 @@ data class NewsItem(
     val teamCodes: List<String> = emptyList(),
     /** a message you wrote/edited yourself: used as is (null = built from the template) */
     val customMessage: String? = null,
+    /** first sentence of ESPN's story (full team names): the basis for the short Hebrew wording */
+    val storyLead: String = "",
     /** players ESPN tagged on the article (for trade photos) */
     val athletes: List<il.deni.tracker.trade.AthleteRef> = emptyList(),
     /** parsed trade (teams, players, picks), when this is a trade we could read */
@@ -61,6 +63,8 @@ data class NewsSettings(
     /** false = every Shams report; true = only reports mentioning Deni or his team */
     val onlyDeniAndTeam: Boolean = false,
     val includeEnglish: Boolean = false,
+    /** a small emoji at the end of a short report (😬 firing, 🤕 injury, 💰 contract...) */
+    val reportEmoji: Boolean = true,
     val reportHeader: String = "דיווח🚨:",
     val tradeHeader: String = "טרייד בNBA🚨:",
     /** message structure; placeholders: {כותרת} {טקסט} {אנגלית} {קבוצות} {שעה} {תאריך} */

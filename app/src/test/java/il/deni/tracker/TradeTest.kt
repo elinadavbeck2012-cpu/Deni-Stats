@@ -147,3 +147,43 @@ class NamesAreNeverTranslatedTest {
         assertTrue(r.hebrew.isEmpty()); assertTrue(r.text.contains("Golden State"))
     }
 }
+
+class ShortReportsTest {
+    private fun he(n: String) = PlayerNames.resolve(n, emptyMap())
+    private fun compose(s: String, emoji: Boolean = true) = ReportComposer.compose(s, emoji, ::he)?.text
+
+    @Test fun kingsFiringExactlyAsYouWroteIt() {
+        val s = "The Sacramento Kings have fired head coach Doug Christie after a disappointing 2-19 start to the season, sources told ESPN's Shams Charania on Thursday."
+        assertEquals("סקרמנטו קינגס פיטרו את המאמן הראשי שלהם - דאג קריסטי לאחר שהתחיל את העונה עם הקינגס על 2-19😬", compose(s))
+    }
+
+    @Test fun fromTheRealArticleEndToEnd() {
+        val item = il.deni.tracker.news.EspnNewsParser.parseDetail(il.deni.tracker.data.parse(Fx.text("espn_news_50676360.json")))!! // byline Anthony Slater, Shams in the text
+        assertEquals(il.deni.tracker.news.NewsKind.REPORT, item.kind)
+        assertTrue(item.storyLead.startsWith("The Sacramento Kings have fired head coach Doug Christie"))
+        val text = compose(item.storyLead)!!
+        assertEquals("סקרמנטו קינגס פיטרו את המאמן הראשי שלהם - דאג קריסטי לאחר שהתחיל את העונה עם הקינגס על 2-19😬", text)
+        assertEquals("*דיווח🚨:*\n$text", il.deni.tracker.news.NewsMessage.format(item.copy(hebrew = text), il.deni.tracker.news.NewsSettings()))
+    }
+
+    @Test fun emojiCanBeSwitchedOff() {
+        assertEquals("סקרמנטו קינגס פיטרו את המאמן הראשי שלהם - דאג קריסטי", compose("The Sacramento Kings have fired head coach Doug Christie, sources said.", emoji = false))
+    }
+
+    @Test fun contractUsesYourWording() {
+        assertEquals("דני אבדיה חתם על הארכת חוזה של 156 מיליון דולר ל4 שנים עם הבלייזרס💰",
+            compose("Deni Avdija has agreed to a four-year, \$156 million contract extension with the Portland Trail Blazers, sources told ESPN's Shams Charania."))
+        assertEquals("קם תומאס חתם על חוזה לשנתיים עם הג'אז💰", compose("Free agent guard Cam Thomas is signing a two-year deal with the Utah Jazz, sources told ESPN's Shams Charania on Sunday night."))
+    }
+
+    @Test fun waiveHireAndInjury() {
+        assertEquals("שארלוט הורנטס משחררים את רוב דילינגהם👋", compose("The Charlotte Hornets are waiving guard Rob Dillingham, sources told ESPN's Shams Charania."))
+        assertEquals("סקרמנטו קינגס מינו את מייק וודסון למאמן זמני🆕", compose("The Kings are naming Mike Woodson as interim head coach, sources said."))
+        assertEquals("זאק לאבין (הקינגס) ייעדר לפחות שבועיים בגלל פציעה בברך🤕", compose("Kings guard Zach LaVine will miss at least two more weeks with knee pain, sources told ESPN."))
+    }
+
+    @Test fun unknownKindsFallBackToTheNormalTranslation() {
+        assertNull(compose("The league office is reviewing the incident, sources told ESPN's Shams Charania."))
+        assertNull(compose(""))
+    }
+}

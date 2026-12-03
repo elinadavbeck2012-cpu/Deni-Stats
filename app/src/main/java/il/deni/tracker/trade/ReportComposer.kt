@@ -1,0 +1,134 @@
+package il.deni.tracker.trade
+
+import il.deni.tracker.domain.TeamNames
+import il.deni.tracker.news.NewsGlossary
+
+/**
+ * Short, clear Hebrew for the common kinds of reports, the way you write them, instead of a long
+ * word-for-word translation:
+ *   סקרמנטו קינגס פיטרו את המאמן הראשי שלהם - דאג קריסטי לאחר שהתחיל את העונה עם הקינגס על 2-19😬
+ * Anything it does not recognise returns null and the normal (short) translation is used.
+ */
+object ReportComposer {
+    enum class Kind(val emoji: String) { FIRE("😬"), SIGN("💰"), WAIVE("👋"), INJURY("🤕"), HIRE("🆕") }
+    class Composed(val text: String, val kind: Kind)
+
+    /** "סקרמנטו קינגס" (city + nickname) like you write it; teams you named by nickname only stay as you named them */
+    fun fullHe(code: String): String {
+        val city = TeamNames.he(code); val nick = NewsGlossary.nicknamesHe[code] ?: return city
+        return if (city == nick) nick else "$city $nick"
+    }
+
+    private fun nick(code: String) = NewsGlossary.withPrefix("", NewsGlossary.nicknamesHe[code] ?: TeamNames.he(code))
+
+    private fun team(text: String) = NewsGlossary.protect(text).teams.firstOrNull()
+
+    private val roles = listOf(
+        "interim head coach" to ("המאמן הזמני" to "למאמן זמני"),
+        "head coach" to ("המאמן הראשי" to "למאמן הראשי"),
+        "assistant coach" to ("עוזר המאמן" to "לעוזר מאמן"),
+        "associate head coach" to ("עוזר המאמן הבכיר" to "לעוזר מאמן בכיר"),
+        "general manager" to ("המנהל הכללי" to "למנהל הכללי"),
+        "president of basketball operations" to ("נשיא הכדורסל" to "לנשיא הכדורסל"),
+        "coach" to ("המאמן הראשי" to "למאמן הראשי"),
+    )
+    private fun roleOf(s: String) = roles.firstOrNull { s.contains(it.first, true) }?.second
+
+
+    private fun fire(t: String): String? {
+        val m = Regex("""^(?<team>.+?)\s+(?:(?:have|has|are|is|had|will)\s+)?(?:fired|firing|dismissed|parted ways with|parting ways with|part ways with)\s+(?<rest>.+)$""", RegexOption.IGNORE_CASE).find(t) ?: return null
+        val code = team(m.groups["team"]!!.value) ?: return null
+        val rest = m.groups["rest"]!!.value
+        val (roleHe, _) = roleOf(rest) ?: ("המאמן הראשי" to "") // "fired X" with no role: assume the head coach
+        val name = TradeParser.names(rest).firstOrNull() ?: return null
+        return Pair(code, "$roleHe|$name").let { (c, v) ->
+            val (r, n) = v.split("|")
+            val rec = Regex("""\b(\d{1,2}-\d{1,2})\b""").find(t)?.groupValues?.get(1)
+            "FIRE|${fullHe(c)} פיטרו את $r שלהם - %NAME:$n%" + (rec?.let { " לאחר שהתחיל את העונה עם ${nick(c)} על $it" } ?: "")
+        }
+    }
+
+    private val numberWords = mapOf("one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6)
+
+    private fun sign(t: String): String? {
+        val m = Regex("""^(?:.*?\b)?(?<name>[A-Z][\p{L}'’.\-]+(?:\s+[A-Z][\p{L}'’.\-]+)+)\s+(?:has\s+|have\s+|is\s+|are\s+|will\s+)?(?:agreed to|agrees to|signed|signing|is signing|re-signed|re-signing|will sign|signs)\s+(?:a|an)\s+(?<body>.+?)\s+(?:with|to stay with|to return to)\s+(?:the\s+)?(?<team>.+)$""").find(t) ?: return null
+        val code = team(m.groups["team"]!!.value) ?: return null
+        val body = m.groups["body"]!!.value
+        val name = TradeParser.names(m.groups["name"]!!.value).firstOrNull() ?: return null
+        val years = Regex("""(\w+)-year""", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)?.lowercase()?.let { numberWords[it] ?: it.toIntOrNull() }
+        val amt = Regex("""\$\s?([\d.,]+)\s*(million|billion)""", RegexOption.IGNORE_CASE).find(body)
+        val kind = when {
+            "extension" in body.lowercase() -> "הארכת חוזה"
+            "two-way" in body.lowercase() -> "חוזה דו-כיווני"
+            else -> "חוזה"
+        }
+        val money = amt?.let { "של ${it.groupValues[1]} ${if (it.groupValues[2].equals("billion", true)) "מיליארד" else "מיליון"} דולר" }
+        val yrs = years?.let { when (it) { 1 -> "לשנה"; 2 -> "לשנתיים"; else -> "ל$it שנים" } }
+        return "SIGN|%NAME:$name% חתם על $kind${money?.let { " $it" } ?: ""}${yrs?.let { " $it" } ?: ""} עם ${nick(code)}"
+    }
+
+    private fun waive(t: String): String? {
+        val m = Regex("""^(?<team>.+?)\s+(?<aux>(?:(?:are|is|have|has|will)\s+)*)(?<v>waiving|waived|releasing|released|cutting|cut|waive|release)\s+(?<rest>.+)$""", RegexOption.IGNORE_CASE).find(t) ?: return null
+        val code = team(m.groups["team"]!!.value) ?: return null
+        val names = TradeParser.names(m.groups["rest"]!!.value)
+        if (names.isEmpty()) return null
+        val present = m.groups["v"]!!.value.lowercase().endsWith("ing")
+        val who = names.joinToString(" ו") { "את %NAME:$it%" }.replace(" ואת", " ואת")
+        return "WAIVE|${fullHe(code)} ${if (present) "משחררים" else "שחררו"} $who"
+    }
+
+    private fun hire(t: String): String? {
+        val m = Regex("""^(?<team>.+?)\s+(?:(?:are|is|have|has|will)\s+)*(?:hiring|hired|naming|named|promoting|promoted|tapping|tapped|appointing|appointed)\s+(?<rest>.+?)\s+as\s+(?:their\s+|the\s+)?(?<role>.+)$""", RegexOption.IGNORE_CASE).find(t) ?: return null
+        val code = team(m.groups["team"]!!.value) ?: return null
+        val role = roleOf(m.groups["role"]!!.value) ?: return null
+        val name = TradeParser.names(m.groups["rest"]!!.value).firstOrNull() ?: return null
+        return "HIRE|${fullHe(code)} מינו את %NAME:$name% ${role.second}"
+    }
+
+    private val body = mapOf(
+        "ankle" to "קרסול", "knee" to "ברך", "hamstring" to "שריר הירך האחורי", "hip" to "ירך", "back" to "גב", "shoulder" to "כתף",
+        "wrist" to "פרק כף היד", "foot" to "כף הרגל", "calf" to "תאומים", "quad" to "ארבע-ראשי", "groin" to "מפשעה", "thumb" to "אגודל",
+        "finger" to "אצבע", "hand" to "כף היד", "elbow" to "מרפק", "achilles" to "אכילס", "toe" to "בוהן", "neck" to "צוואר", "eye" to "עין",
+    )
+
+    private fun duration(s: String): String? {
+        val m = Regex("""(at least |up to |about |around )?(\w+|\d+)(?:-to-\w+|\s+to\s+\w+)?\s+(?:more\s+)?(week|weeks|month|months|day|days|game|games)""", RegexOption.IGNORE_CASE).find(s) ?: return null
+        val n = m.groupValues[2].lowercase().let { numberWords[it] ?: it.toIntOrNull() } ?: return null
+        val unit = m.groupValues[3].lowercase().removeSuffix("s")
+        val core = when (unit) {
+            "week" -> if (n == 1) "שבוע" else if (n == 2) "שבועיים" else "$n שבועות"
+            "month" -> if (n == 1) "חודש" else if (n == 2) "חודשיים" else "$n חודשים"
+            "day" -> if (n == 1) "יום" else if (n == 2) "יומיים" else "$n ימים"
+            else -> if (n == 1) "משחק אחד" else "$n משחקים"
+        }
+        val prefix = when (m.groupValues[1].trim().lowercase()) { "at least" -> "לפחות "; "up to" -> "עד "; "about", "around" -> "כ-"; else -> "" }
+        return prefix + core
+    }
+
+    private fun injury(t: String): String? {
+        val lower = t.lowercase()
+        if (!Regex("""\b(miss|out|sidelined|sprain|strain|tear|fracture|injur)""").containsMatchIn(lower)) return null
+        if (!Regex("""will miss|expected to miss|will be out|is out|out for|out at least|sidelined|will undergo""").containsMatchIn(lower)) return null
+        val name = TradeParser.names(t).firstOrNull() ?: return null
+        val dur = duration(t) ?: return null
+        val part = body.entries.firstOrNull { lower.contains(it.key) }?.value
+        val code = team(t)
+        return "INJURY|%NAME:$name%${code?.let { " (${nick(it)})" } ?: ""} ייעדר $dur${part?.let { " בגלל פציעה ב$it" } ?: ""}"
+    }
+
+    /**
+     * [sentence]: the first sentence of the report (English). [name]: Hebrew spelling of a player/coach name.
+     */
+    fun compose(sentence: String, emoji: Boolean, name: (String) -> String): Composed? {
+        val t = TradeParser.core(sentence).trim()
+        if (t.isBlank()) return null
+        val raw = fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
+        val kind = Kind.valueOf(raw.substringBefore("|"))
+        var text = raw.substringAfter("|")
+        text = Regex("%NAME:(.+?)%").replace(text) { name(it.groupValues[1]) }
+        return Composed(text + if (emoji) kind.emoji else "", kind)
+    }
+
+    /** names mentioned in a composed sentence (so the screen can offer to correct their spelling) */
+    fun namesIn(sentence: String): List<String> = TradeParser.names(TradeParser.core(sentence))
+}

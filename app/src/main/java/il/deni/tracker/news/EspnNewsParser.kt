@@ -80,6 +80,7 @@ object EspnNewsParser {
             teamCodes = teams,
             athletes = athletes,
             trade = trade,
+            storyLead = storyLead,
         )
     }
 }
