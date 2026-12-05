@@ -181,6 +181,8 @@ fun NewsControls(vm: MainViewModel) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("הוסף את הטקסט המקורי באנגלית מתחת", Modifier.weight(1f)); Switch(s.includeEnglish, { v -> upd { it.copy(includeEnglish = v) } })
     }
+    OutlinedTextField(s.claudeKey, { v -> upd { it.copy(claudeKey = v.trim()) } }, label = { Text("מפתח Claude (אופציונלי) – ניסוח חכם בעברית") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
+    Text("עם מפתח (console.anthropic.com) כל דיווח נכתב מחדש כמשפט הגיוני אחד במקום תרגום מילה במילה, ונבדק לפני שליחה. עלות: אגורות בודדות לדיווח. בלי מפתח – תרגום במכשיר, ואם הוא יוצא לא הגיוני יוצג המקור באנגלית.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedTextField(s.reportHeader, { v -> upd { it.copy(reportHeader = v) } }, label = { Text("כותרת דיווח (בין כוכביות)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
     OutlinedTextField(s.tradeHeader, { v -> upd { it.copy(tradeHeader = v) } }, label = { Text("כותרת טרייד") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true)
 

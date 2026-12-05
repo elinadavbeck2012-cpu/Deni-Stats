@@ -23,6 +23,7 @@ class Repository(
     private val nba: NbaSource?,
     private val news: il.deni.tracker.news.EspnNewsSource? = null,
     private val translator: il.deni.tracker.news.Translator? = null,
+    private val writer: il.deni.tracker.news.HebrewWriter? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     companion object {
@@ -37,6 +38,7 @@ class Repository(
         const val KEY_NEWS_SETTINGS = "news_settings"
         const val KEY_GAMEDAY = "gameday_settings"
         const val KEY_UPDATE = "update_settings"
+        const val KEY_ALARM = "alarm_settings"
         const val KEY_PLAYER_NAMES = "player_names_user"
         fun gameKey(id: String) = "game:$id"
         fun messageKey(id: String) = "message:$id"
@@ -234,6 +236,8 @@ class Repository(
     // ---- app updates --------------------------------------------------------------------------------
 
     suspend fun updateSettings(): il.deni.tracker.update.UpdateSettings = read<il.deni.tracker.update.UpdateSettings>(KEY_UPDATE)?.value ?: il.deni.tracker.update.UpdateSettings()
+    suspend fun alarmSettings(): il.deni.tracker.alarm.AlarmSettings = read<il.deni.tracker.alarm.AlarmSettings>(KEY_ALARM)?.value ?: il.deni.tracker.alarm.AlarmSettings()
+    suspend fun saveAlarmSettings(s: il.deni.tracker.alarm.AlarmSettings) = put(KEY_ALARM, s)
     suspend fun saveUpdateSettings(s: il.deni.tracker.update.UpdateSettings) = put(KEY_UPDATE, s)
 
     // ---- player names (Hebrew spellings you corrected) ----------------------------------------------
@@ -249,13 +253,25 @@ class Repository(
         return il.deni.tracker.trade.ReportComposer.compose(src, newsSettings().reportEmoji) { il.deni.tracker.trade.PlayerNames.resolve(it, ov) }?.text
     }
 
-    /** Translate a report; player names are protected and written as they sound (never translated). */
+    /**
+     * Hebrew for a report that is not a trade/known pattern: first the optional Claude writer (a composed sentence),
+     * otherwise on-device translation. Either way the result must pass [il.deni.tracker.news.HebrewChecker]; if it does
+     * not, we return null (the English stays) instead of publishing nonsense.
+     */
     suspend fun translateReport(item: il.deni.tracker.news.NewsItem): String? {
-        val tr = translator ?: return null
         val ov = playerNameOverrides()
+        val english = item.storyLead.ifBlank { item.lead }
+        val key = newsSettings().claudeKey.trim()
+        if (key.isNotBlank() && writer != null) {
+            val names = il.deni.tracker.trade.TradeParser.names(english).distinct().associateWith { il.deni.tracker.trade.PlayerNames.resolve(it, ov) }
+            val he = writer.write(key, english, names)
+            if (he != null && il.deni.tracker.news.HebrewChecker.check(he, english).ok) return he
+        }
+        val tr = translator ?: return null
         val prot = il.deni.tracker.trade.NamesProtector.protect(item.lead, item.athletes) { il.deni.tracker.trade.PlayerNames.resolve(it, ov) }
         val out = tr.translate(prot.text) ?: return null
-        return il.deni.tracker.trade.NamesProtector.restore(out, prot)
+        val he = il.deni.tracker.trade.NamesProtector.restore(out, prot)
+        return he.takeIf { il.deni.tracker.news.HebrewChecker.check(it, item.lead).ok }
     }
 
     /** The Hebrew trade sentence in the "הסאנס מעבירים את … בטרייד ל… תמורת …" style. */
@@ -303,7 +319,11 @@ class Repository(
      * One check of ESPN's NBA news. Returns the NEW Shams reports (stored, translated).
      * The very first check only records what already exists, so you never get a backlog of old news.
      */
-    suspend fun pollNews(): List<il.deni.tracker.news.NewsItem> {
+    suspend fun pollNews(): List<il.deni.tracker.news.NewsItem> = newsLock.withLock { pollNewsLocked() }
+
+    private val newsLock = Mutex()
+
+    private suspend fun pollNewsLocked(): List<il.deni.tracker.news.NewsItem> {
         val src = news ?: return emptyList()
         val settings = newsSettings()
         val feed = src.feed()

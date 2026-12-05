@@ -107,6 +107,8 @@ fun SettingsScreen(vm: MainViewModel, onOpen: (String) -> Unit) {
             NavCard("דיווחי שאמז צ'רניה", if (news.enabled) "פעיל · בדיקה כל ${news.intervalMin} דק׳" else "כבוי") { onOpen("settings/news") }
             val gd by vm.gameDay.collectAsState()
             NavCard("גיים דיי (הודעה + תמונה לפני משחק)", if (gd.enabled) "התראה ${GameDayTiming.label(gd)}" else "כבוי") { onOpen("settings/gameday") }
+            val al by vm.alarm.collectAsState()
+            NavCard("שעון מעורר – תחילת וסיום משחק ⏰", listOfNotNull("בתחילה".takeIf { al.onStart }, "בסיום".takeIf { al.onEnd }).joinToString(" + ").ifBlank { "כבוי" }) { onOpen("settings/alarm") }
             val upd by vm.update.collectAsState()
             NavCard("עדכוני האפליקציה והיסטוריית גרסאות",
                 "גרסה ${vm.installedVersion}" + if (upd is MainViewModel.UpdateUi.Available) " · עדכון זמין 🆕" else "") { onOpen("settings/updates") }
@@ -523,5 +525,29 @@ internal fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> U
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f))
         Switch(checked, onChange)
+    }
+}
+
+
+@Composable
+fun AlarmSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val a by vm.alarm.collectAsState()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        TextButton(onClick = onBack) { Text("→ חזרה") }
+        Text("שעון מעורר ⏰", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("מצלצל כמו שעון מעורר (גם כשהמסך נעול ובעוצמת ״שעון מעורר״) עד שתלחץ ״עצור״. שתי ההתראות עצמאיות – אפשר להדליק רק אחת.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+        AlarmRow("כשהמשחק של דני מתחיל", a.onStart, { vm.saveAlarm(a.copy(onStart = it)) }) { vm.testAlarm(il.deni.tracker.alarm.AlarmKind.START) }
+        AlarmRow("כשהמשחק של דני נגמר", a.onEnd, { vm.saveAlarm(a.copy(onEnd = it)) }) { vm.testAlarm(il.deni.tracker.alarm.AlarmKind.END) }
+        Text("הצלצול מופעל ממעקב המשחק שרץ ברקע, לכן עדיף להשאיר את ההתראות והרשאת ״שעון מעורר והתראות מלאות״ מופעלות לאפליקציה. אם הטלפון על שקט – צלצול ״שעון מעורר״ עדיין יישמע לפי עוצמת השעון.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+@Composable
+private fun AlarmRow(label: String, on: Boolean, set: (Boolean) -> Unit, test: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f), fontWeight = FontWeight.Bold); Switch(on, set) }
+            OutlinedButton(onClick = test, modifier = Modifier.padding(top = 6.dp)) { Text("נסה עכשיו 🔔") }
+        }
     }
 }

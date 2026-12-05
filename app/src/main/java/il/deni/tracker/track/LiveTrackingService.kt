@@ -93,6 +93,7 @@ private class ServiceHost(private val c: il.deni.tracker.AppContainer, private v
     override suspend fun onStart(d: GameDetail, silent: Boolean) {
         repo.setFlag("notified:start:$gameId")
         if (!silent) names(d).let { (a, b) -> c.notifier.gameStarted(gameId, a, b) }
+        if (!silent && repo.alarmSettings().onStart) names(d).let { (a, b) -> il.deni.tracker.alarm.GameAlarm.ring(c.app, il.deni.tracker.alarm.AlarmKind.START, "$a נגד $b") }
     }
 
     override suspend fun onProgress(d: GameDetail) {
@@ -109,6 +110,7 @@ private class ServiceHost(private val c: il.deni.tracker.AppContainer, private v
         if (!repo.flag("notified:end:$gameId")) {
             repo.setFlag("notified:end:$gameId")
             c.notifier.gameEnded(gameId)
+            if (repo.alarmSettings().onEnd) names(d2).let { (a, b) -> il.deni.tracker.alarm.GameAlarm.ring(c.app, il.deni.tracker.alarm.AlarmKind.END, "$a נגד $b · ההודעה מוכנה לשליחה") }
         }
         c.alarms.scheduleRechecks(gameId, System.currentTimeMillis())
     }

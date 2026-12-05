@@ -10,13 +10,13 @@ import il.deni.tracker.track.Notifier
 import il.deni.tracker.track.RefreshWorker
 
 /** Manual dependency container (single user app, no DI framework needed). */
-class AppContainer(app: Application) {
+class AppContainer(val app: Application) {
     private val http = OkHttpHttp()
     val db = AppDb.create(app)
     val nba = NbaSource(http)
     // ESPN is primary; NBA.com takes over automatically if ESPN fails or changes structure.
     val translator = il.deni.tracker.news.MlKitTranslator()
-    val repo = Repository(db.dao(), FallbackDataSource(EspnSource(http), nba), nba, il.deni.tracker.news.EspnNewsSource(http), translator)
+    val repo = Repository(db.dao(), FallbackDataSource(EspnSource(http), nba), nba, il.deni.tracker.news.EspnNewsSource(http), translator, il.deni.tracker.news.ClaudeWriter())
     val newsImage = il.deni.tracker.news.NewsImage(app)
     val gameDayImage = il.deni.tracker.gameday.GameDayImage(app)
     val updater = il.deni.tracker.update.Updater(app)

@@ -88,6 +88,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         il.deni.tracker.news.NewsScheduler.apply(getApplication(), s)
     }
     fun applyNewsSchedule() { viewModelScope.launch { il.deni.tracker.news.NewsScheduler.apply(getApplication(), repo.newsSettings()) } }
+    /** state of the "check Shams reports" button on the home screen */
+    sealed class NewsCheckUi {
+        object Idle : NewsCheckUi(); object Checking : NewsCheckUi()
+        class Done(val found: Int, val atMs: Long) : NewsCheckUi()
+        class Failed(val atMs: Long) : NewsCheckUi()
+    }
+    val newsCheck = MutableStateFlow<NewsCheckUi>(NewsCheckUi.Idle)
+
+    /** [manual] = the button; otherwise it is the automatic check every time the app is opened (only if reports are switched on). */
+    fun checkNews(manual: Boolean) {
+        if (newsCheck.value is NewsCheckUi.Checking) return
+        viewModelScope.launch {
+            if (!manual && !repo.newsSettings().enabled) return@launch
+            newsCheck.value = NewsCheckUi.Checking
+            newsCheck.value = try {
+                val found = repo.pollNews()
+                found.forEach { c.notifier.news(it) }
+                NewsCheckUi.Done(found.size, System.currentTimeMillis())
+            } catch (e: Exception) {
+                NewsCheckUi.Failed(System.currentTimeMillis())
+            }
+        }
+    }
+
     fun checkNowForNews() = il.deni.tracker.news.NewsScheduler.pollNow(getApplication())
     val playerNames = repo.playerNamesFlow().state(emptyMap())
     fun savePlayerNames(m: Map<String, String>) { viewModelScope.launch { repo.savePlayerNameOverrides(m) } }
@@ -104,6 +128,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadModel() {
         viewModelScope.launch { modelBusy.value = true; modelReady.value = c.translator.downloadModel(); modelBusy.value = false }
     }
+
+    // ---- alarm-clock alerts ----
+    private val _alarm = MutableStateFlow(il.deni.tracker.alarm.AlarmSettings())
+    val alarm: StateFlow<il.deni.tracker.alarm.AlarmSettings> = _alarm
+    private var alarmEdited = false
+    init { viewModelScope.launch { val a = repo.alarmSettings(); if (!alarmEdited) _alarm.value = a } }
+    fun saveAlarm(a: il.deni.tracker.alarm.AlarmSettings) { alarmEdited = true; _alarm.value = a; viewModelScope.launch { repo.saveAlarmSettings(a) } }
+    fun testAlarm(kind: il.deni.tracker.alarm.AlarmKind) = il.deni.tracker.alarm.GameAlarm.ring(c.app, kind, "זו בדיקה – ככה השעון המעורר יראה")
 
     // ---- game day ----
     private val _gameDay = MutableStateFlow(il.deni.tracker.gameday.GameDaySettings())

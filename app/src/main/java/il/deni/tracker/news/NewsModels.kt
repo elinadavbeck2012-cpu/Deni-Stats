@@ -65,6 +65,8 @@ data class NewsSettings(
     val includeEnglish: Boolean = false,
     /** a small emoji at the end of a short report (😬 firing, 🤕 injury, 💰 contract...) */
     val reportEmoji: Boolean = true,
+    /** optional: your own Claude API key → reports are rewritten as one logical Hebrew sentence (blank = off) */
+    val claudeKey: String = "",
     val reportHeader: String = "דיווח🚨:",
     val tradeHeader: String = "טרייד בNBA🚨:",
     /** message structure; placeholders: {כותרת} {טקסט} {אנגלית} {קבוצות} {שעה} {תאריך} */

@@ -95,6 +95,27 @@ fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGameD
             Text(lastUpdated(schedule?.updatedAtMs), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 16.dp))
             Text("מקור נתונים אחרון: ${vm.repo.lastSourceUsed}", style = MaterialTheme.typography.labelSmall)
         }
+        item { NewsCheckCard(vm) }
+    }
+}
+
+/** The button at the bottom of the home screen: checks for new Shams reports right now. */
+@Composable
+private fun NewsCheckCard(vm: MainViewModel) {
+    val st by vm.newsCheck.collectAsState()
+    Card(Modifier.fillMaxWidth().padding(top = 16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Button(onClick = { vm.checkNews(manual = true) }, enabled = st !is MainViewModel.NewsCheckUi.Checking, modifier = Modifier.fillMaxWidth()) {
+                if (st is MainViewModel.NewsCheckUi.Checking) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary); Spacer(Modifier.width(8.dp)); Text("בודק…") }
+                else Text("🚨 בדוק דיווחים של שאמז עכשיו")
+            }
+            val msg = when (val x = st) {
+                is MainViewModel.NewsCheckUi.Done -> "נבדק ב-${Time.hour(x.atMs)} · " + if (x.found == 0) "אין דיווחים חדשים" else "נמצאו ${x.found} דיווחים חדשים ⬆️"
+                is MainViewModel.NewsCheckUi.Failed -> "הבדיקה נכשלה (אין חיבור?) · ${Time.hour(x.atMs)}"
+                else -> "בודק אוטומטית בכל כניסה לאפליקציה"
+            }
+            Text(msg, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+        }
     }
 }
 

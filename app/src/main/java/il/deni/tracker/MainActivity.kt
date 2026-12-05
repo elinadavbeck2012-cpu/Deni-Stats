@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // coming back to the app (possibly mid-game): refresh schedule, which also re-arms tracking
         if (vm.identity.value != null) vm.refreshAll()
+        vm.checkNews(manual = false) // Shams reports: checked automatically on every entry
     }
 }
 
@@ -110,6 +111,7 @@ private fun AppRoot(vm: MainViewModel, pendingGame: MutableState<String?>) {
                 composable("settings/notifications") { NotificationTestScreen(vm) { nav.popBackStack() } }
                 composable("settings/trade") { TradeSettingsScreen(vm, { nav.popBackStack() }) { nav.navigate("settings/image") } }
                 composable("settings/names") { PlayerNamesScreen(vm) { nav.popBackStack() } }
+                composable("settings/alarm") { AlarmSettingsScreen(vm) { nav.popBackStack() } }
                 composable("settings/updates") { UpdatesScreen(vm) { nav.popBackStack() } }
                 composable("settings/image") { ImageSettingsScreen(vm) { nav.popBackStack() } }
                 composable("news/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->

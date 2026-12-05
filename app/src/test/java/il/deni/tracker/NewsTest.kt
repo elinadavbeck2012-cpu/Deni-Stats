@@ -4,6 +4,7 @@ import il.deni.tracker.news.*
 import il.deni.tracker.data.espn.EspnSource
 import org.junit.Assert.*
 import org.junit.Test
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 
 class NewsClassifierTest {
     private fun k(h: String, lead: String = h) = NewsClassifier.classify(h, lead)
@@ -192,7 +193,12 @@ class NewsPollingTest {
     }
 
     private class FakeTranslator(var works: Boolean = true) : Translator {
-        override suspend fun translate(english: String) = if (works) "עברית: $english" else null
+        override suspend fun translate(english: String): String? {
+            if (!works) return null
+            val filler = listOf("שלום", "בית", "ספר", "גדול", "ירוק", "מהיר", "חדש", "טוב")
+            var i = 0
+            return "עברית: " + english.replace(Regex("\\b[a-z]{2,}\\b")) { filler[i++ % filler.size] }
+        }
         override suspend fun isModelReady() = works
         override suspend fun downloadModel() = works
     }
@@ -215,7 +221,7 @@ class NewsPollingTest {
         forgetSeen(dao, "50650920") // and an Associated Press item
         val found = r.pollNews()
         assertEquals(listOf("50649672"), found.map { it.id })
-        assertTrue(found[0].hebrew!!, found[0].hebrew!!.startsWith("עברית: לוקה דונצ'יץ' urged")) // the name is written as it sounds, never machine-translated
+        assertTrue(found[0].hebrew!!, found[0].hebrew!!.startsWith("עברית: לוקה דונצ'יץ' ")) // the name is written as it sounds, never machine-translated
         assertEquals(1, r.newsItems().size)
         assertTrue("already seen now", r.pollNews().isEmpty())
     }
@@ -318,5 +324,71 @@ class GameDayTimingTest {
     @Test fun labels() {
         assertEquals("6 שעות ו-5 דק׳ לפני המשחק", il.deni.tracker.gameday.GameDayTiming.label(il.deni.tracker.gameday.GameDaySettings()))
         assertEquals("בשעה 20:00 (שעון ישראל)", il.deni.tracker.gameday.GameDayTiming.label(clock20))
+    }
+}
+
+class HebrewCheckerTest {
+    private val en = "The Kings fired coach Doug Christie after a 2-19 start."
+    @org.junit.Test fun goodSentencePasses() {
+        assertTrue(HebrewChecker.check("סקרמנטו קינגס פיטרו את המאמן דאג קריסטי לאחר פתיחה של 2-19", en).ok)
+    }
+    @org.junit.Test fun leftoverEnglishFails() {
+        assertFalse(HebrewChecker.check("הקינגס fired the coach Doug Christie after start 2-19", en).ok)
+    }
+    @org.junit.Test fun lostNumberFails() {
+        val r = HebrewChecker.check("סקרמנטו קינגס פיטרו את המאמן דאג קריסטי לאחר פתיחה גרועה", en)
+        assertFalse(r.ok); assertTrue(r.problems.any { "2-19" in it || "2" in it })
+    }
+    @org.junit.Test fun repeatedWordAndDanglingEndFail() {
+        assertFalse(HebrewChecker.check("הקינגס פיטרו פיטרו את המאמן דאג קריסטי 2-19", en).ok)
+        assertFalse(HebrewChecker.check("הקינגס פיטרו את המאמן דאג קריסטי לאחר 2-19 של", en).ok)
+    }
+    @org.junit.Test fun garbledTranslationFallsBackToEnglishInsteadOfNonsense() = kotlinx.coroutines.runBlocking {
+        // handled in repository: a translation that fails the check is not published (see NewsTest)
+        assertFalse(HebrewChecker.check("עברית: Luka Doncic urged the team to add a star", "Luka Doncic urged the team to add a star").ok)
+    }
+}
+
+class ClaudeWriterTest {
+    private fun client(code: Int, body: String, seen: MutableList<okhttp3.Request>) = okhttp3.OkHttpClient.Builder().addInterceptor { c ->
+        seen += c.request()
+        okhttp3.Response.Builder().request(c.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(code).message("x")
+            .body(okhttp3.ResponseBody.create("application/json".toMediaTypeOrNull(), body)).build()
+    }.build()
+    private fun mt() = "x"
+    private val ok = """{"stop_reason":"end_turn","content":[{"type":"text","text":"\"הקינגס פיטרו את דאג קריסטי לאחר 2-19\""}]}"""
+
+    @Test fun sendsKeyModelAndNamesAndParsesText() = kotlinx.coroutines.runBlocking {
+        val seen = ArrayList<okhttp3.Request>()
+        val out = ClaudeWriter(client(200, ok, seen)).write("sk-test", "Kings fired Doug Christie", mapOf("Doug Christie" to "דאג קריסטי"))
+        assertEquals("הקינגס פיטרו את דאג קריסטי לאחר 2-19", out)
+        assertEquals("sk-test", seen[0].header("x-api-key"))
+        val b = okio.Buffer().also { seen[0].body!!.writeTo(it) }.readUtf8()
+        assertTrue(b.contains("claude-opus-5-5")); assertTrue(b.contains("דאג קריסטי"))
+    }
+    @Test fun failureOrRefusalGivesNull() = kotlinx.coroutines.runBlocking {
+        assertNull(ClaudeWriter(client(401, "{}", ArrayList())).write("bad", "x", emptyMap()))
+        assertNull(ClaudeWriter(client(200, """{"stop_reason":"refusal","content":[]}""", ArrayList())).write("k", "x", emptyMap()))
+    }
+}
+
+class SmartWriterGateTest {
+    private class W(val out: String?) : HebrewWriter { var called = 0; override suspend fun write(apiKey: String, english: String, namesHe: Map<String, String>): String? { called++; return out } }
+    private class T : Translator { override suspend fun translate(english: String) = "garbled english words only here"; override suspend fun isModelReady() = true; override suspend fun downloadModel() = true }
+    private fun item() = NewsItem(id = "1", publishedMs = 1L, headline = "h", lead = "The Lakers are discussing a plan with 3 teams.", kind = NewsKind.REPORT, storyLead = "The Lakers are discussing a plan with 3 teams.")
+    private fun repo(dao: il.deni.tracker.FakeDao, w: HebrewWriter?) = il.deni.tracker.data.Repository(
+        dao, il.deni.tracker.data.FallbackDataSource(il.deni.tracker.data.espn.EspnSource(il.deni.tracker.FixtureHttp()) { 0L }, null), null, null, T(), w) { 0L }
+
+    @Test fun goodWriterSentenceIsUsed_onlyWithKey() = kotlinx.coroutines.runBlocking {
+        val dao = il.deni.tracker.FakeDao(); val w = W("הלייקרס דנים בתוכנית משותפת עם 3 קבוצות")
+        val r = repo(dao, w)
+        assertNull(r.translateReport(item())); assertEquals(0, w.called) // no key: on-device translation is gated -> English stays
+        r.saveNewsSettings(NewsSettings(claudeKey = "k"))
+        assertEquals("הלייקרס דנים בתוכנית משותפת עם 3 קבוצות", r.translateReport(item()))
+    }
+    @Test fun nonsenseFromWriterIsRejected() = kotlinx.coroutines.runBlocking {
+        val dao = il.deni.tracker.FakeDao(); val r = repo(dao, W("הלייקרס דנים בתוכנית"))
+        r.saveNewsSettings(NewsSettings(claudeKey = "k"))
+        assertNull(r.translateReport(item())) // lost the number 3 + too short -> falls back, then the garbled device translation is rejected too
     }
 }
