@@ -281,11 +281,15 @@ class Repository(
         return il.deni.tracker.trade.TradeHebrew.compose(t) { resolved[it] ?: it }
     }
 
+    /** parse the trade again from the article text (picks the old parser missed); falls back to the stored one */
+    private fun reparsedTrade(item: il.deni.tracker.news.NewsItem): il.deni.tracker.trade.TradeInfo? =
+        il.deni.tracker.trade.TradeParser.parse(item.storyLead.ifBlank { item.lead })?.let { n -> n.copy() } ?: item.trade
+
     /** Rebuild a trade's Hebrew text (e.g. after you added a player name to the dictionary). */
     suspend fun rebuildTradeText(id: String): il.deni.tracker.news.NewsItem? {
         val item = newsItems().firstOrNull { it.id == id } ?: return null
-        val t = item.trade ?: return item
-        return item.copy(hebrew = tradeHebrew(t)).also { storeNews(it) }
+        val t = reparsedTrade(item) ?: return item
+        return item.copy(trade = t, hebrew = tradeHebrew(t)).also { storeNews(it) }
     }
 
     // ---- game day -----------------------------------------------------------------------------------
@@ -350,8 +354,9 @@ class Repository(
     /** Translate again (e.g. after the offline model finished downloading). */
     suspend fun retranslate(id: String): il.deni.tracker.news.NewsItem? {
         val item = newsItems().firstOrNull { it.id == id } ?: return null
-        val he = (item.trade?.let { tradeHebrew(it) } ?: composeReport(item) ?: translateReport(item)) ?: return item
-        return item.copy(hebrew = he).also { storeNews(it) }
+        val trade = if (item.trade != null) reparsedTrade(item) else null
+        val he = (trade?.let { tradeHebrew(it) } ?: composeReport(item) ?: translateReport(item)) ?: return item
+        return item.copy(hebrew = he, trade = trade ?: item.trade).also { storeNews(it) }
     }
 
     // ---- message ----------------------------------------------------------------------------------

@@ -134,7 +134,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val alarm: StateFlow<il.deni.tracker.alarm.AlarmSettings> = _alarm
     private var alarmEdited = false
     init { viewModelScope.launch { val a = repo.alarmSettings(); if (!alarmEdited) _alarm.value = a } }
-    fun saveAlarm(a: il.deni.tracker.alarm.AlarmSettings) { alarmEdited = true; _alarm.value = a; viewModelScope.launch { repo.saveAlarmSettings(a) } }
+    fun saveAlarm(a: il.deni.tracker.alarm.AlarmSettings) { alarmEdited = true; _alarm.value = a; viewModelScope.launch { repo.saveAlarmSettings(a); c.alarms.rescheduleGameAlarms(repo.cachedSchedule(), a) } }
     fun testAlarm(kind: il.deni.tracker.alarm.AlarmKind) = il.deni.tracker.alarm.GameAlarm.ring(c.app, kind, "זו בדיקה – ככה השעון המעורר יראה")
 
     // ---- game day ----

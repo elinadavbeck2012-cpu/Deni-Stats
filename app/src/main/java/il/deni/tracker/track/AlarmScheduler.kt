@@ -16,6 +16,10 @@ class AlarmScheduler(private val ctx: Context) {
         const val ACTION_TIPOFF = "il.deni.tracker.TIPOFF"
         const val ACTION_RECHECK = "il.deni.tracker.RECHECK"
         const val ACTION_GAMEDAY = "il.deni.tracker.GAMEDAY"
+        const val ACTION_RING_START = "il.deni.tracker.RING_START"
+        const val ACTION_RING_END = "il.deni.tracker.RING_END"
+        /** NBA games usually end ~2h20m after tip-off; the end alarm starts checking then and keeps checking every 3 min */
+        const val END_CHECK_AFTER_MS = 2 * 3600_000L + 20 * 60_000L
         const val EXTRA_GAME = "gameId"
         private const val HORIZON_MS = 21L * 24 * 3600_000
         private const val LATE_JOIN_MS = 4L * 3600_000
@@ -84,5 +88,33 @@ class AlarmScheduler(private val ctx: Context) {
             val p = PendingIntent.getBroadcast(ctx, ("$ACTION_RECHECK$gameId$n").hashCode(), i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, finalMs + delay, p)
         }
+    }
+
+    // ---- alarm-clock alerts (phone asleep / app closed) ----------------------------------------------
+
+    private fun showIntent() = PendingIntent.getActivity(ctx, 0, Intent(ctx, il.deni.tracker.MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    /** setAlarmClock = the strongest alarm Android has: wakes the phone from deep sleep exactly on time, like the clock app. */
+    private fun setClock(atMs: Long, pi: PendingIntent) {
+        try { am.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, showIntent()), pi) }
+        catch (e: SecurityException) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi) }
+    }
+
+    fun rescheduleGameAlarms(games: List<GameSummary>, s: il.deni.tracker.alarm.AlarmSettings, nowMs: Long = System.currentTimeMillis()) {
+        prefs.getStringSet("galarms", emptySet())!!.forEach { id ->
+            listOf(ACTION_RING_START, ACTION_RING_END).forEach { a -> pi(a, GameAlarmReceiver::class.java, id, PendingIntent.FLAG_UPDATE_CURRENT)?.let { am.cancel(it); it.cancel() } }
+        }
+        val ids = HashSet<String>()
+        for (g in games) {
+            if (g.status == GameStatus.FINAL || g.status == GameStatus.POSTPONED || g.status == GameStatus.CANCELED) continue
+            if (nowMs - g.startUtcMs > 5 * 3600_000L || g.startUtcMs - nowMs > 7L * 24 * 3600_000) continue
+            if (s.onStart && g.startUtcMs > nowMs) { setClock(g.startUtcMs, pi(ACTION_RING_START, GameAlarmReceiver::class.java, g.id, PendingIntent.FLAG_UPDATE_CURRENT)!!); ids += g.id }
+            if (s.onEnd) { setClock(maxOf(g.startUtcMs + END_CHECK_AFTER_MS, nowMs + 20_000), pi(ACTION_RING_END, GameAlarmReceiver::class.java, g.id, PendingIntent.FLAG_UPDATE_CURRENT)!!); ids += g.id }
+        }
+        prefs.edit().putStringSet("galarms", ids).apply()
+    }
+
+    fun scheduleEndCheck(gameId: String, inMs: Long) {
+        setExact(System.currentTimeMillis() + inMs, pi(ACTION_RING_END, GameAlarmReceiver::class.java, gameId, PendingIntent.FLAG_UPDATE_CURRENT)!!)
     }
 }

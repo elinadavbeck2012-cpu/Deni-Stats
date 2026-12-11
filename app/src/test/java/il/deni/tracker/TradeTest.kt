@@ -187,3 +187,12 @@ class ShortReportsTest {
         assertNull(compose(""))
     }
 }
+
+class PortersTradeKeepsPicksTest {
+    @org.junit.Test fun sentPicksAreNotDropped() {
+        val t = il.deni.tracker.trade.TradeParser.parse("The Nets are trading Michael Porter Jr., Terance Mann, two first-rounders and two second-rounders to the Pelicans for Trey Murphy III and Jordan Poole, sources said.")!!
+        val he = il.deni.tracker.trade.TradeHebrew.compose(t) { it }
+        println(he)
+        org.junit.Assert.assertEquals("הנטס מעבירים את Michael Porter Jr., את Terance Mann, שתי בחירות סיבוב ראשון ושתי בחירות סיבוב שני בטרייד לפליקנס תמורת Trey Murphy III ו-Jordan Poole", he)
+    }
+}

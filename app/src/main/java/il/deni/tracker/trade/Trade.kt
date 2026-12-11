@@ -32,6 +32,8 @@ data class TradeInfo(
     val toCode: String,
     val players: List<String>,
     val assets: List<TradeAsset>,
+    /** picks / swaps the sending team ALSO gives (e.g. "Porter Jr., Mann, two first-rounders and two second-rounders") */
+    val sentAssets: List<TradeAsset> = emptyList(),
 ) {
     /** every player named in the trade, in order */
     fun allPlayers(): List<String> = players + assets.filter { it.kind == AssetKind.PLAYER }.mapNotNull { it.name }
@@ -97,10 +99,13 @@ object TradeParser {
         val a = NewsGlossary.protect(m.groups["a"]!!.value).teams.firstOrNull() ?: return null
         val b = NewsGlossary.protect(m.groups["b"]!!.value).teams.firstOrNull() ?: return null
         if (a == b) return null
-        val players = names(m.groups["mid"]!!.value)
+        val sentTokens = splitAssets(m.groups["mid"]!!.value)
+        val isNonPlayer = { x: String -> Regex("""pick|selection|rounder|swap|cash|round""", RegexOption.IGNORE_CASE).containsMatchIn(x) }
+        val players = sentTokens.filterNot(isNonPlayer).flatMap { names(it) }
+        val sent = sentTokens.filter(isNonPlayer).map(::asset).filter { it.kind != AssetKind.OTHER }
         val assets = m.groups["assets"]?.value?.let { splitAssets(it).map(::asset) } ?: emptyList()
         if (players.isEmpty() && assets.none { it.kind == AssetKind.PLAYER }) return null
-        return TradeInfo(a, b, players, assets)
+        return TradeInfo(a, b, players, assets, sent)
     }
 }
 
@@ -148,7 +153,7 @@ object TradeHebrew {
     fun compose(t: TradeInfo, name: (String) -> String): String {
         val from = NewsGlossary.withPrefix("", team(t.fromCode))
         val to = NewsGlossary.withPrefix("ל", team(t.toCode))
-        val moved = join(t.players.map { "את ${name(it)}" }) // "את A ואת B"
+        val moved = join(t.players.map { "את ${name(it)}" } + t.sentAssets.map { asset(it, name) }) // players with "את", then the picks that go too
         val back = join(t.assets.map { asset(it, name) })
         return buildString {
             append("$from מעבירים $moved בטרייד $to")

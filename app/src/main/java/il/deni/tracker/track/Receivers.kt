@@ -36,6 +36,7 @@ class BootReceiver : BroadcastReceiver() {
                 RefreshWorker.enqueueDaily(context)
                 il.deni.tracker.news.NewsScheduler.apply(context, app.container.repo.newsSettings())
                 app.container.alarms.rescheduleGameDay(app.container.repo.cachedSchedule(), app.container.repo.gameDaySettings())
+                app.container.alarms.rescheduleGameAlarms(app.container.repo.cachedSchedule(), app.container.repo.alarmSettings())
                 RefreshWorker.runNow(context) // fresh schedule as soon as the network is up
             } catch (e: Exception) {
                 Log.e("Deni", "boot reschedule failed", e)
@@ -96,6 +97,50 @@ class GameDayReceiver : BroadcastReceiver() {
             } finally {
                 pending.finish()
             }
+        }
+    }
+}
+
+/**
+ * Alarm-clock alerts that do not depend on the app being open: an exact alarm at tip-off rings by itself;
+ * an exact alarm ~2h20m after tip-off starts checking the game every 3 min and rings the moment it is final.
+ */
+class GameAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getStringExtra(AlarmScheduler.EXTRA_GAME) ?: return
+        val c = (context.applicationContext as DeniApp).container
+        val action = intent.action
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                withTimeout(9_000) {
+                    val s = c.repo.alarmSettings()
+                    val game = c.repo.gameSummary(id)
+                    val label = game?.let { g -> val me = c.repo.cachedIdentity(); val mine = me?.team?.code?.takeIf { g.involves(it) } ?: g.home.team.code
+                        il.deni.tracker.domain.TeamNames.he(g.side(mine)!!.team) + " נגד " + il.deni.tracker.domain.TeamNames.he(g.opponentOf(mine)!!.team) }.orEmpty()
+                    when (action) {
+                        AlarmScheduler.ACTION_RING_START -> if (s.onStart && !c.repo.flag("alarm:start:$id")) {
+                            c.repo.setFlag("alarm:start:$id")
+                            il.deni.tracker.alarm.GameAlarm.ring(context, il.deni.tracker.alarm.AlarmKind.START, label)
+                        }
+                        AlarmScheduler.ACTION_RING_END -> if (s.onEnd && !c.repo.flag("alarm:end:$id")) {
+                            val started = game?.startUtcMs ?: 0L
+                            val status = try { c.repo.refreshGame(id).summary.status } catch (e: Exception) { null }
+                            when {
+                                status == il.deni.tracker.domain.GameStatus.FINAL -> {
+                                    c.repo.setFlag("alarm:end:$id")
+                                    il.deni.tracker.alarm.GameAlarm.ring(context, il.deni.tracker.alarm.AlarmKind.END, "$label · ההודעה מוכנה לשליחה")
+                                }
+                                status == il.deni.tracker.domain.GameStatus.POSTPONED || status == il.deni.tracker.domain.GameStatus.CANCELED -> {}
+                                System.currentTimeMillis() - started < 6 * 3600_000L -> c.alarms.scheduleEndCheck(id, 3 * 60_000L)
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("Deni", "game alarm failed: $e")
+                if (action == AlarmScheduler.ACTION_RING_END) c.alarms.scheduleEndCheck(id, 3 * 60_000L)
+            } finally { pending.finish() }
         }
     }
 }

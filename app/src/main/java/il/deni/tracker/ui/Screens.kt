@@ -65,13 +65,31 @@ fun HomeScreen(vm: MainViewModel, onOpenNews: (String) -> Unit = {}, onOpenGameD
             if (me != null) Text(TeamNames.he(me.team), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             OfflineBanner(err, schedule?.updatedAtMs)
             val upd by vm.update.collectAsState()
-            (upd as? MainViewModel.UpdateUi.Available)?.let { u ->
-                Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable(onClick = onOpenUpdates), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+            val updCtx = androidx.compose.ui.platform.LocalContext.current
+            // one tap: download, then the system installer opens by itself (first time it asks once to allow installs)
+            when (val u = upd) {
+                is MainViewModel.UpdateUi.Available -> Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { vm.downloadUpdate(u.info) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                     Column(Modifier.padding(12.dp)) {
                         Text("עדכון זמין: גרסה ${u.info.versionName} 🆕", fontWeight = FontWeight.Bold)
-                        Text("לחץ כדי להוריד ולהתקין", style = MaterialTheme.typography.labelMedium)
+                        Text("לחץ כאן – ההורדה וההתקנה מתחילות מעצמן", style = MaterialTheme.typography.labelMedium)
                     }
                 }
+                is MainViewModel.UpdateUi.Downloading -> Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(if (u.progress > 0f) "מוריד עדכון… ${(u.progress * 100).toInt()}%" else "מוריד עדכון…", fontWeight = FontWeight.Bold)
+                        if (u.progress > 0f) LinearProgressIndicator(progress = { u.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                    }
+                }
+                is MainViewModel.UpdateUi.Ready -> {
+                    LaunchedEffect(u.file) { if (vm.updater.canInstall()) updCtx.startActivity(vm.updater.installIntent(u.file)) else updCtx.startActivity(vm.updater.permissionIntent()) }
+                    Card(Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { if (vm.updater.canInstall()) updCtx.startActivity(vm.updater.installIntent(u.file)) else updCtx.startActivity(vm.updater.permissionIntent()) }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("העדכון הורד ✅", fontWeight = FontWeight.Bold)
+                            Text("לחץ כאן אם חלון ההתקנה לא נפתח", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                else -> {}
             }
             BatteryHint()
         }

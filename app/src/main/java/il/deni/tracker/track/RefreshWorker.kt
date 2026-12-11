@@ -44,6 +44,7 @@ suspend fun refreshEverything(c: il.deni.tracker.AppContainer) {
     val schedule = repo.refreshSchedule()           // postponements / time changes
     c.alarms.rescheduleTipOffs(schedule)
     c.alarms.rescheduleGameDay(schedule, repo.gameDaySettings())
+    c.alarms.rescheduleGameAlarms(schedule, repo.alarmSettings())
     runCatching { repo.refreshCareer() }
     runCatching { repo.refreshAverages() }
     runCatching { repo.refreshStandings() }
