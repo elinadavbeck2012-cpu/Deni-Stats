@@ -8,3 +8,4 @@ captures/
 *.jks
 *.keystore
 deni-stats-debug.apk
+!keystore/deni-debug.keystore
