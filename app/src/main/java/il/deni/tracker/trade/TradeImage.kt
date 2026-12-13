@@ -77,7 +77,8 @@ class TradeImage(private val ctx: Context, private val client: OkHttpClient = Ok
         val t = item.trade ?: return null
         val dark = Col.lum(style.background) < 0.5
         val (right, left) = keyPlayers(t)
-        return TradeData(side(item, t.fromCode, right, true, dark), side(item, t.toCode, left, false, dark))
+        // each player is shown with the team he is going TO (Porter Jr. leaves the Nets -> Pelicans logo under him)
+        return TradeData(side(item, t.toCode, right, true, dark), side(item, t.fromCode, left, false, dark))
     }
 
     fun compose(d: TradeData, style: TradeStyle, banner: ImageStyle): Bitmap {
@@ -89,7 +90,7 @@ class TradeImage(private val ctx: Context, private val client: OkHttpClient = Ok
     /** For the settings preview: no network, silhouettes instead of photos. */
     fun preview(style: TradeStyle, banner: ImageStyle): Bitmap {
         val (pp, ps) = TeamColors.of("PHX"); val (np, ns) = TeamColors.of("NOP")
-        val d = TradeData(TradeSide("PHX", "SUNS", "Jalen Green", pp, ps, null, null), TradeSide("NOP", "PELICANS", "Dejounte Murray", np, ns, null, null))
+        val d = TradeData(TradeSide("NOP", "PELICANS", "Jalen Green", np, ns, null, null), TradeSide("PHX", "SUNS", "Dejounte Murray", pp, ps, null, null))
         return compose(d, style, banner)
     }
 

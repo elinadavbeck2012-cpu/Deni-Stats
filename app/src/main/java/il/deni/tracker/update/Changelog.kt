@@ -5,6 +5,9 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.12", "13.12.2026", listOf(
+            "תמונת טרייד: מתחת לכל שחקן מופיע הסמל והצבע של הקבוצה החדשה שלו (פורטר ג'וניור עובר לפליקנס – סמל הפליקנס)",
+        )),
         Release("1.11", "11.12.2026", listOf(
             "מסך הבית: כפתור ״בדוק דיווחים של שאמז עכשיו״, ובדיקה אוטומטית בכל כניסה לאפליקציה",
             "שעון מעורר בהגדרות: צלצול כשהמשחק של דני מתחיל וצלצול נפרד כשהוא נגמר (אפשר להדליק רק אחד), עם כפתור ניסוי",
