@@ -5,6 +5,9 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.16", "14.12.2026", listOf(
+            "סמל אפליקציה: התמונה של דני בסגנון הבלייזרס (כרטיס עם סטטיסטיקות)",
+        )),
         Release("1.15", "14.12.2026", listOf(
             "סמל אפליקציה חדש: כדורסל כתום עם הספרה 8 על רקע כהה (כולל גרסה חד-צבעית לאנדרואיד 13+)",
         )),
