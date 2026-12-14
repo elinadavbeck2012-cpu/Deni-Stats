@@ -49,7 +49,7 @@ class MlKitTranslator : Translator {
     override suspend fun translate(english: String): String? = try {
         if (!downloadModel()) null else {
             val p = NewsGlossary.protect(english)
-            NewsGlossary.restore(client.translate(p.text).await()).trim().ifBlank { null }
+            NewsGlossary.restore(client.translate(p.text).await(), p.teams).trim().ifBlank { null }
         }
     } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
 }

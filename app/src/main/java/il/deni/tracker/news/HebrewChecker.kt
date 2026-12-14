@@ -20,6 +20,7 @@ object HebrewChecker {
         if (hebrew.findAll(t).count() < 8) problems += "כמעט אין עברית"
         if (words.size < 4) problems += "קצר מדי"
         if (words.size > 90) problems += "ארוך מדי"
+        if (Regex("XQ", RegexOption.IGNORE_CASE).containsMatchIn(t)) problems += "נשארו סימוני מערכת (שם קבוצה לא שוחזר)"
         val latin = latinWord.findAll(t).map { it.value }.toList()
         if (latin.size > 3) problems += "נשארו מילים באנגלית: ${latin.take(3).joinToString()}"
         for (n in digits.findAll(english).map { it.value }.filter { it.length <= 4 || it.contains('.') }.distinct()) {

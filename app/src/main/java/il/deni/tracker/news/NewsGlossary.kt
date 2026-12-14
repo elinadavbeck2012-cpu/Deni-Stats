@@ -84,16 +84,24 @@ object NewsGlossary {
         else -> "${prefix}ה$nickname"
     }
 
-    fun restore(translated: String): String = tokenRegex.replace(translated) { m ->
-        val prefix = m.groupValues[1]
-        val whole = m.groupValues[2].uppercase()
-        if (whole == DENI) {
-            // a prefix letter in front of a PROPER name keeps no ה: "לדני אבדיה"
-            prefix.takeIf { it != "ה" } .orEmpty() + "דני אבדיה"
-        } else {
-            val code = m.groupValues[3].uppercase()
-            val nick = nicknamesHe[code] ?: TeamNames.he(code)
-            withPrefix(prefix, nick)
+    /** the translator sometimes lower-cases / eats letters of a token ("XQTeamsqx", "XQTeamLacx"): match loosely */
+    private val looseToken = Regex("""([בכלמושה]?)(XQ\s?DENI\s?Q?X?|XQ\s?TEAM\s?([A-Za-z]{0,5}))""", RegexOption.IGNORE_CASE)
+
+    fun restore(translated: String, teams: Set<String> = emptySet()): String {
+        val left = ArrayList(teams) // teams of the sentence not yet placed
+        return looseToken.replace(translated) { m ->
+            val prefix = m.groupValues[1]
+            if (m.groupValues[2].uppercase().replace(" ", "").startsWith("XQDENI")) {
+                return@replace prefix.takeIf { it != "ה" }.orEmpty() + "דני אבדיה"
+            }
+            val letters = m.groupValues[3].uppercase().removeSuffix("X").removeSuffix("Q").removeSuffix("QX")
+            val code = left.firstOrNull { letters.length >= 2 && it.startsWith(letters.take(3)) }
+                ?: left.firstOrNull { letters.isNotEmpty() && it.startsWith(letters.take(1)) }
+                ?: letters.takeIf { it.length == 3 && english.containsKey(it) }
+                ?: left.firstOrNull()
+                ?: return@replace m.value
+            left.remove(code)
+            withPrefix(prefix, nicknamesHe[code] ?: TeamNames.he(code))
         }
     }
 }

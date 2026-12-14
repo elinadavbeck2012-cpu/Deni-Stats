@@ -392,3 +392,15 @@ class SmartWriterGateTest {
         assertNull(r.translateReport(item())) // lost the number 3 + too short -> falls back, then the garbled device translation is rejected too
     }
 }
+
+class MangledTokenTest {
+    @Test fun lowerCasedAndTruncatedTeamTokensAreStillRestored() {
+        val out = NewsGlossary.restore("טוביאס האריס צפוי ל-XQTeamsqx ביום ראשון נגד XQTeamLacx", setOf("SAS", "LAC"))
+        assertFalse(out, out.contains("XQ", ignoreCase = true))
+        assertTrue(out, out.contains("הקליפרס"))
+        assertTrue(out, out.contains("הספרס"))
+    }
+    @Test fun leftoverSystemMarksFailTheCheck() {
+        assertFalse(HebrewChecker.check("טוביאס האריס צפוי להפוך את XQTeamsqx הבכורה שלו ביום ראשון", "Tobias Harris debut").ok)
+    }
+}

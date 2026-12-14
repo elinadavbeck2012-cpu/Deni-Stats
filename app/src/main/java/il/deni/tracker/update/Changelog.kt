@@ -5,6 +5,9 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.14", "14.12.2026", listOf(
+            "תיקון: שמות קבוצות בדיווח מתורגם כבר לא נשארים כ-XQTeam… (גם כשהמתרגם משבש אותם), ותרגום שנשארו בו סימונים כאלה נפסל ולא מוצג",
+        )),
         Release("1.13", "14.12.2026", listOf(
             "דיווחי פציעה וחזרה נכתבים בניסוח שלך: \"כוכב הספרס - דיארון פוקס צפוי לפספס כמה שבועות עקב מתיחה בשריר הירך האחורי הימני\", הערכה מחדש, והופעת בכורה העונה",
             "מילון שמות: טוביאס האריס, מייקל פורטר ג'וניור, טראנס מאן, טריי מרפי וג'ורדן פול",
