@@ -10,7 +10,7 @@ import il.deni.tracker.news.NewsGlossary
  * Anything it does not recognise returns null and the normal (short) translation is used.
  */
 object ReportComposer {
-    enum class Kind(val emoji: String) { FIRE("😬"), SIGN("💰"), WAIVE("👋"), INJURY("🤕"), HIRE("🆕") }
+    enum class Kind(val emoji: String) { STATUS(""), FIRE("😬"), SIGN("💰"), WAIVE("👋"), INJURY("🤕"), HIRE("🆕") }
     class Composed(val text: String, val kind: Kind)
 
     /** "סקרמנטו קינגס" (city + nickname) like you write it; teams you named by nickname only stay as you named them */
@@ -116,13 +116,71 @@ object ReportComposer {
         return "INJURY|%NAME:$name%${code?.let { " (${nick(it)})" } ?: ""} ייעדר $dur${part?.let { " בגלל פציעה ב$it" } ?: ""}"
     }
 
+
+    // ---- injury / return reports in your wording (learned from your translations) ----------------------
+    //  כוכב הספרס - דיארון פוקס צפוי לפספס כמה שבועות עקב מתיחה בשריר הירך האחורי הימני
+    //  כוכב המג'יק - פרנץ ואגנר יוערך מחדש לחזרה כ7-10 ימים עקב מתיחה בקרסול השמאלי
+    //  טוביאס האריס צפוי לערוך את הופעת הבכורה שלו העונה ביום ראשון נגד הקליפרס
+
+    private class Part(val he: String, val feminine: Boolean = false)
+    private val parts = mapOf(
+        "hamstring" to Part("שריר הירך האחורי"), "ankle" to Part("קרסול"), "knee" to Part("ברך", true), "calf" to Part("שריר התאומים"),
+        "groin" to Part("מפשעה", true), "hip" to Part("ירך", true), "back" to Part("גב"), "shoulder" to Part("כתף", true),
+        "wrist" to Part("שורש כף היד"), "foot" to Part("כף הרגל", true), "quad" to Part("שריר ארבע-ראשי"), "elbow" to Part("מרפק"),
+        "achilles" to Part("גיד אכילס"), "thumb" to Part("אגודל"), "finger" to Part("אצבע", true), "toe" to Part("בוהן", true),
+    )
+    private val hurt = listOf("strain" to "מתיחה", "sprain" to "מתיחה", "tear" to "קרע", "fracture" to "שבר", "contusion" to "חבלה", "soreness" to "כאבים", "bruise" to "חבלה")
+
+    /** "right hamstring strain" -> "מתיחה בשריר הירך האחורי הימני" */
+    private fun hurtPhrase(t: String): String? {
+        val lower = t.lowercase()
+        val kind = hurt.firstOrNull { Regex("""\b${it.first}""").containsMatchIn(lower) }?.second ?: return null
+        val (_, part) = parts.entries.firstOrNull { Regex("""\b${it.key}\b""").containsMatchIn(lower) }?.toPair() ?: return null
+        val side = Regex("""\b(left|right)\b""").find(lower)?.groupValues?.get(1)?.let {
+            if (it == "right") (if (part.feminine) "הימנית" else "הימני") else (if (part.feminine) "השמאלית" else "השמאלי")
+        }
+        return "$kind ב${part.he}${side?.let { " $it" } ?: ""}"
+    }
+
+    private fun starLabel(t: String, code: String?): String? =
+        if (code != null && Regex("""\b(star|guard|forward|center|big man|wing)\b""", RegexOption.IGNORE_CASE).containsMatchIn(t)) "כוכב ${nick(code)} - " else code?.let { "" }
+
+    private fun injuryStatus(t: String): String? {
+        val lower = t.lowercase()
+        val name = TradeParser.names(t).firstOrNull() ?: return null
+        val code = team(t)
+        val why = hurtPhrase(t) ?: return null
+        val head = (starLabel(t, code) ?: "") + "%NAME:$name%"
+        Regex("""(?:expected to |will |is set to )miss (?:the next |at least |about )?(several weeks|a few weeks|several games|a few games|[\w-]+ (?:weeks?|months?|games?|days?))""").find(lower)?.let { m ->
+            val dur = when (m.groupValues[1]) { "several weeks", "a few weeks" -> "כמה שבועות"; "several games", "a few games" -> "כמה משחקים"; else -> duration(m.groupValues[1]) ?: return null }
+            return "$head צפוי לפספס $dur עקב $why"
+        }
+        Regex("""reevaluated in (\d+)(?:-|\s+to\s+)(\d+) days""").find(lower)?.let { m ->
+            return "$head יוערך מחדש לחזרה כ${m.groupValues[1]}-${m.groupValues[2]} ימים עקב $why"
+        }
+        return null
+    }
+
+    private val days = mapOf("sunday" to "ביום ראשון", "monday" to "ביום שני", "tuesday" to "ביום שלישי", "wednesday" to "ביום רביעי",
+        "thursday" to "ביום חמישי", "friday" to "ביום שישי", "saturday" to "במוצאי שבת", "tonight" to "הלילה", "tomorrow" to "מחר")
+
+    private fun debut(t: String): String? {
+        val lower = t.lowercase()
+        if (!Regex("""(?:expected|set|slated|will)\s+(?:to\s+)?(?:make|return)?.*season debut""").containsMatchIn(lower)) return null
+        val name = TradeParser.names(t).firstOrNull() ?: return null
+        val day = days.entries.firstOrNull { it.key in lower }?.value
+        val teams = NewsGlossary.protect(t).teams
+        val opp = Regex("""(?:against|vs\.?|versus)\s+(?:the\s+)?(.+)$""").find(t)?.groupValues?.get(1)?.let { team(it) } ?: teams.toList().getOrNull(1)
+        return "%NAME:$name% צפוי לערוך את הופעת הבכורה שלו העונה${day?.let { " $it" } ?: ""}${opp?.let { " נגד ${nick(it)}" } ?: ""}"
+    }
+
     /**
      * [sentence]: the first sentence of the report (English). [name]: Hebrew spelling of a player/coach name.
      */
     fun compose(sentence: String, emoji: Boolean, name: (String) -> String): Composed? {
         val t = TradeParser.core(sentence).trim()
         if (t.isBlank()) return null
-        val raw = fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
+        val raw = injuryStatus(t)?.let { "STATUS|$it" } ?: debut(t)?.let { "STATUS|$it" } ?: fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
         val kind = Kind.valueOf(raw.substringBefore("|"))
         var text = raw.substringAfter("|")
         text = Regex("%NAME:(.+?)%").replace(text) { name(it.groupValues[1]) }

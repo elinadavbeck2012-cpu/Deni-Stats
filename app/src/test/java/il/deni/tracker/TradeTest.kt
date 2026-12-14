@@ -196,3 +196,15 @@ class PortersTradeKeepsPicksTest {
         org.junit.Assert.assertEquals("הנטס מעבירים את Michael Porter Jr., את Terance Mann, שתי בחירות סיבוב ראשון ושתי בחירות סיבוב שני בטרייד לפליקנס תמורת Trey Murphy III ו-Jordan Poole", he)
     }
 }
+
+class LearnedFromYourTranslationsTest {
+    private fun c(s: String) = il.deni.tracker.trade.ReportComposer.compose(s, true) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }?.text
+    @org.junit.Test fun yourThreeExamples() {
+        assertEquals("כוכב הספרס - דיארון פוקס צפוי לפספס כמה שבועות עקב מתיחה בשריר הירך האחורי הימני",
+            c("San Antonio Spurs guard De'Aaron Fox is expected to miss several weeks due to a right hamstring strain he suffered in Friday night's NBA Cup final loss to the Boston Celtics, sources told ESPN's Shams Charania."))
+        assertEquals("כוכב המג'יק - פרנץ ואגנר יוערך מחדש לחזרה כ7-10 ימים עקב מתיחה בקרסול השמאלי",
+            c("Orlando Magic star Franz Wagner will be reevaluated in 7-10 days with a left ankle sprain, sources told ESPN's Shams Charania on Sunday."))
+        assertEquals("טוביאס האריס צפוי לערוך את הופעת הבכורה שלו העונה ביום ראשון נגד הקליפרס",
+            c("San Antonio Spurs forward Tobias Harris is expected to make his season debut Sunday against the LA Clippers, sources told ESPN's Shams Charania."))
+    }
+}
