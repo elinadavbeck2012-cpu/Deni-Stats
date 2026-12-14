@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- tracking reticle -->
-    <path android:pathData="M83.66,68.47 A33,33 0 0 1 68.47,83.66 M39.53,83.66 A33,33 0 0 1 24.34,68.47 M24.34,39.53 A33,33 0 0 1 39.53,24.34" android:strokeColor="#FF000000" android:strokeWidth="3.4" android:strokeLineCap="round" />
-    <path android:pathData="M68.47,24.34 A33,33 0 0 1 73.86,27.65 M80.35,34.14 A33,33 0 0 1 83.66,39.53" android:strokeColor="#FF000000" android:strokeWidth="3.4" android:strokeLineCap="round" />
-    <!-- live blip -->
-    <path android:pathData="M70.83,30.67 a6.5,6.5 0 1,0 13.0,0 a6.5,6.5 0 1,0 -13.0,0" android:strokeColor="#FF000000" android:strokeWidth="1.6" />
-    <path android:pathData="M74.13,30.67 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FF000000" />
-    <!-- the number 8: two rings -->
-    <path android:pathData="M41,40 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 M37,66 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0" android:strokeColor="#FF000000" android:strokeWidth="9" />
+    <path android:pathData="M24,54 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0" android:strokeColor="#FF000000" android:strokeWidth="3" />
+    <path android:pathData="M45.5,43 a8.5,8.5 0 1,0 17,0 a8.5,8.5 0 1,0 -17,0 M42.5,63 a11.5,11.5 0 1,0 23,0 a11.5,11.5 0 1,0 -23,0" android:strokeColor="#FF000000" android:strokeWidth="6.5" />
 </vector>
