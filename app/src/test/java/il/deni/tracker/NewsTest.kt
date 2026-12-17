@@ -404,3 +404,27 @@ class MangledTokenTest {
         assertFalse(HebrewChecker.check("טוביאס האריס צפוי להפוך את XQTeamsqx הבכורה שלו ביום ראשון", "Tobias Harris debut").ok)
     }
 }
+
+class AllStarScheduleTest {
+    private fun ms(s: String) = java.time.LocalDateTime.parse(s).atZone(il.deni.tracker.domain.Time.ISRAEL).toInstant().toEpochMilli()
+    private val s = il.deni.tracker.allstar.AllStarSettings()
+    @Test fun weekdayAt7_saturdayAt19() {
+        // Monday 2026-12-21 06:00 -> same day 07:00
+        assertEquals(ms("2026-12-21T07:00"), il.deni.tracker.allstar.AllStar.next(s, ms("2026-12-21T06:00"))!!.atMs)
+        // Friday 2026-12-25 08:00 -> Saturday 19:00
+        val sat = il.deni.tracker.allstar.AllStar.next(s, ms("2026-12-25T08:00"))!!
+        assertEquals(ms("2026-12-26T19:00"), sat.atMs)
+        // Saturday 19:00 passed -> Sunday 07:00
+        assertEquals(ms("2026-12-27T07:00"), il.deni.tracker.allstar.AllStar.next(s, ms("2026-12-26T19:30"))!!.atMs)
+    }
+    @Test fun tripleDaysAreFlaggedAndVotingEnds() {
+        assertTrue(il.deni.tracker.allstar.AllStar.next(s, ms("2026-12-20T12:00"))!!.let { it.triple.not() })
+        assertTrue(il.deni.tracker.allstar.AllStar.next(s, ms("2026-12-22T06:00"))!!.triple)
+        assertNull(il.deni.tracker.allstar.AllStar.next(s, ms("2027-01-19T08:00")))
+        assertNull(il.deni.tracker.allstar.AllStar.next(s.copy(enabled = false), ms("2026-12-21T06:00")))
+    }
+    @Test fun messageHasTextAndLink() {
+        assertEquals("שולחים את דני לאולסטאר - גם היום לא לשכוח להצביע🔥\nhttps://vote.nba.com/?pid=1630166", il.deni.tracker.allstar.AllStar.message(s, false))
+        assertTrue(il.deni.tracker.allstar.AllStar.message(s, true).contains("הכפול 3"))
+    }
+}

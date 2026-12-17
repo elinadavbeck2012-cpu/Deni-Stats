@@ -137,6 +137,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAlarm(a: il.deni.tracker.alarm.AlarmSettings) { alarmEdited = true; _alarm.value = a; viewModelScope.launch { repo.saveAlarmSettings(a); c.alarms.rescheduleGameAlarms(repo.cachedSchedule(), a) } }
     fun testAlarm(kind: il.deni.tracker.alarm.AlarmKind) = il.deni.tracker.alarm.GameAlarm.ring(c.app, kind, "זו בדיקה – ככה השעון המעורר יראה")
 
+    // ---- All-Star vote reminder ----
+    private val _allStar = MutableStateFlow(il.deni.tracker.allstar.AllStarSettings())
+    val allStar: StateFlow<il.deni.tracker.allstar.AllStarSettings> = _allStar
+    private var allStarEdited = false
+    init { viewModelScope.launch { val a = repo.allStarSettings(); if (!allStarEdited) _allStar.value = a; c.alarms.rescheduleAllStar(a) } }
+    fun saveAllStar(a: il.deni.tracker.allstar.AllStarSettings) { allStarEdited = true; _allStar.value = a; viewModelScope.launch { repo.saveAllStarSettings(a); c.alarms.rescheduleAllStar(a) } }
+    fun testAllStar(triple: Boolean) = c.notifier.allStar(il.deni.tracker.allstar.AllStar.message(_allStar.value, triple), triple)
+
     // ---- game day ----
     private val _gameDay = MutableStateFlow(il.deni.tracker.gameday.GameDaySettings())
     val gameDay: StateFlow<il.deni.tracker.gameday.GameDaySettings> = _gameDay

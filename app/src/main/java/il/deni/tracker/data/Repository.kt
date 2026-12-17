@@ -39,6 +39,7 @@ class Repository(
         const val KEY_GAMEDAY = "gameday_settings"
         const val KEY_UPDATE = "update_settings"
         const val KEY_ALARM = "alarm_settings"
+        const val KEY_ALLSTAR = "allstar_settings"
         const val KEY_PLAYER_NAMES = "player_names_user"
         fun gameKey(id: String) = "game:$id"
         fun messageKey(id: String) = "message:$id"
@@ -238,6 +239,8 @@ class Repository(
     suspend fun updateSettings(): il.deni.tracker.update.UpdateSettings = read<il.deni.tracker.update.UpdateSettings>(KEY_UPDATE)?.value ?: il.deni.tracker.update.UpdateSettings()
     suspend fun alarmSettings(): il.deni.tracker.alarm.AlarmSettings = read<il.deni.tracker.alarm.AlarmSettings>(KEY_ALARM)?.value ?: il.deni.tracker.alarm.AlarmSettings()
     suspend fun saveAlarmSettings(s: il.deni.tracker.alarm.AlarmSettings) = put(KEY_ALARM, s)
+    suspend fun allStarSettings(): il.deni.tracker.allstar.AllStarSettings = read<il.deni.tracker.allstar.AllStarSettings>(KEY_ALLSTAR)?.value ?: il.deni.tracker.allstar.AllStarSettings()
+    suspend fun saveAllStarSettings(s: il.deni.tracker.allstar.AllStarSettings) = put(KEY_ALLSTAR, s)
     suspend fun saveUpdateSettings(s: il.deni.tracker.update.UpdateSettings) = put(KEY_UPDATE, s)
 
     // ---- player names (Hebrew spellings you corrected) ----------------------------------------------

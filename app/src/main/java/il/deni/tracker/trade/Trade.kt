@@ -153,7 +153,9 @@ object TradeHebrew {
     fun compose(t: TradeInfo, name: (String) -> String): String {
         val from = NewsGlossary.withPrefix("", team(t.fromCode))
         val to = NewsGlossary.withPrefix("ל", team(t.toCode))
-        val moved = join(t.players.map { "את ${name(it)}" } + t.sentAssets.map { asset(it, name) }) // players with "את", then the picks that go too
+        // "את" only once, before the first player (learned from your correction): "את אארון גורדון, זק נייג'י, בחירת סיבוב ראשון ..."
+        val sent = t.players.map { name(it) } + t.sentAssets.map { asset(it, name) }
+        val moved = join(sent).let { if (t.players.isNotEmpty()) "את $it" else it }
         val back = join(t.assets.map { asset(it, name) })
         return buildString {
             append("$from מעבירים $moved בטרייד $to")

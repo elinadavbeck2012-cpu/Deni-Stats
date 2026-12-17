@@ -19,10 +19,17 @@ class ShareActivity : ComponentActivity() {
         const val EXTRA_GAME_ID = "gameId"
         const val EXTRA_NEWS_ID = "newsId"
         const val EXTRA_GAMEDAY_ID = "gamedayId"
+        const val EXTRA_COPY_TEXT = "copyText"
+        const val EXTRA_SEND_TEXT = "sendText"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent.getStringExtra(EXTRA_COPY_TEXT)?.let { t ->
+            (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("deni", t))
+            Toast.makeText(this, "הועתק ✅", Toast.LENGTH_SHORT).show(); finish(); return
+        }
+        intent.getStringExtra(EXTRA_SEND_TEXT)?.let { t -> WhatsAppShare.send(this, t); finish(); return }
         val id = intent.getStringExtra(EXTRA_GAME_ID)
         val newsId = intent.getStringExtra(EXTRA_NEWS_ID)
         lifecycleScope.launch {

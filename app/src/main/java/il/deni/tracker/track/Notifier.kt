@@ -146,6 +146,24 @@ class Notifier(private val ctx: Context) {
         post(code, n)
     }
 
+    /** Daily All-Star vote reminder: tap = open the vote page; buttons: copy / send to the channel. */
+    fun allStar(text: String, triple: Boolean) {
+        val title = if (triple) "🔥 היום הכפול 3 – מצביעים לדני לאולסטאר" else "⭐ מצביעים לדני לאולסטאר"
+        val url = text.lines().lastOrNull { it.startsWith("http") }
+        val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url ?: "https://vote.nba.com/"))
+        fun act(extra: String, rc: Int) = PendingIntent.getActivity(ctx, rc, Intent(ctx, ShareActivity::class.java).putExtra(extra, text)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, CH_NEWS)
+            .setSmallIcon(R.drawable.ic_stat_deni).setContentTitle(title).setContentText(text.lines().first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(ctx, 5301, view, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .addAction(0, "העתק", act(ShareActivity.EXTRA_COPY_TEXT, 5302))
+            .addAction(0, "שלח לערוץ", act(ShareActivity.EXTRA_SEND_TEXT, 5303))
+            .build()
+        post(5300, n)
+    }
+
     /** Settings -> "send test notification": proves notifications work on this phone. */
     fun test() = post(777, event(null, "זו התראת בדיקה. אם אתה רואה אותה, ההתראות עובדות ✅"))
 

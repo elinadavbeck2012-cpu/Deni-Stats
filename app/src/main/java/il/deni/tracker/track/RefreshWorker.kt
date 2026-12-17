@@ -45,6 +45,7 @@ suspend fun refreshEverything(c: il.deni.tracker.AppContainer) {
     c.alarms.rescheduleTipOffs(schedule)
     c.alarms.rescheduleGameDay(schedule, repo.gameDaySettings())
     c.alarms.rescheduleGameAlarms(schedule, repo.alarmSettings())
+    c.alarms.rescheduleAllStar(repo.allStarSettings())
     runCatching { repo.refreshCareer() }
     runCatching { repo.refreshAverages() }
     runCatching { repo.refreshStandings() }

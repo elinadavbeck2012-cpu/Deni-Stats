@@ -107,6 +107,8 @@ fun SettingsScreen(vm: MainViewModel, onOpen: (String) -> Unit) {
             NavCard("דיווחי שאמז צ'רניה", if (news.enabled) "פעיל · בדיקה כל ${news.intervalMin} דק׳" else "כבוי") { onOpen("settings/news") }
             val gd by vm.gameDay.collectAsState()
             NavCard("גיים דיי (הודעה + תמונה לפני משחק)", if (gd.enabled) "התראה ${GameDayTiming.label(gd)}" else "כבוי") { onOpen("settings/gameday") }
+            val asv by vm.allStar.collectAsState()
+            NavCard("הצבעה לאולסטאר ⭐", if (asv.enabled) "כל יום ${"%02d:%02d".format(asv.hour, asv.minute)} · שבת ${"%02d:%02d".format(asv.satHour, asv.satMinute)}" else "כבוי") { onOpen("settings/allstar") }
             val al by vm.alarm.collectAsState()
             NavCard("שעון מעורר – תחילת וסיום משחק ⏰", listOfNotNull("בתחילה".takeIf { al.onStart }, "בסיום".takeIf { al.onEnd }).joinToString(" + ").ifBlank { "כבוי" }) { onOpen("settings/alarm") }
             val upd by vm.update.collectAsState()
@@ -548,6 +550,52 @@ private fun AlarmRow(label: String, on: Boolean, set: (Boolean) -> Unit, test: (
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f), fontWeight = FontWeight.Bold); Switch(on, set) }
             OutlinedButton(onClick = test, modifier = Modifier.padding(top = 6.dp)) { Text("נסה עכשיו 🔔") }
+        }
+    }
+}
+
+
+@Composable
+fun AllStarSettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val a by vm.allStar.collectAsState()
+    val ctx = LocalContext.current
+    val hours = remember { (0..23).map { "%02d".format(it) } }
+    val minutes = remember { (0..55 step 5).map { "%02d".format(it) } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        TextButton(onClick = onBack) { Text("→ חזרה") }
+        Text("הצבעה לדני לאולסטאר ⭐", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("התראה יומית עם הודעה מוכנה לשיתוף", Modifier.weight(1f)); Switch(a.enabled, { vm.saveAllStar(a.copy(enabled = it)) })
+        }
+        Text("הצבעה פתוחה מ-${a.startDate} עד ${a.endDate}. אחרי התאריך האחרון ההתראה נעצרת לבד.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionTitle("ימים א׳–ו׳")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            WheelPicker(minutes, (a.minute / 5).coerceIn(0, minutes.lastIndex), { vm.saveAllStar(a.copy(minute = it * 5)) })
+            Text(":", style = MaterialTheme.typography.headlineMedium)
+            WheelPicker(hours, a.hour.coerceIn(0, 23), { vm.saveAllStar(a.copy(hour = it)) })
+        }
+        SectionTitle("שבת")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            WheelPicker(minutes, (a.satMinute / 5).coerceIn(0, minutes.lastIndex), { vm.saveAllStar(a.copy(satMinute = it * 5)) })
+            Text(":", style = MaterialTheme.typography.headlineMedium)
+            WheelPicker(hours, a.satHour.coerceIn(0, 23), { vm.saveAllStar(a.copy(satHour = it)) })
+        }
+        SectionTitle("ההודעה")
+        OutlinedTextField(a.text, { vm.saveAllStar(a.copy(text = it)) }, label = { Text("יום רגיל") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(a.tripleText, { vm.saveAllStar(a.copy(tripleText = it)) }, label = { Text("יום הכפול 3") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        OutlinedTextField(a.url, { vm.saveAllStar(a.copy(url = it.trim())) }, label = { Text("קישור להצבעה") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        OutlinedTextField(a.tripleDays.joinToString(", "), { v -> vm.saveAllStar(a.copy(tripleDays = v.split(",", " ", "\n").map { it.trim() }.filter { it.isNotEmpty() })) },
+            label = { Text("ימי הכפול 3 (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        Text("ברירת מחדל: 22.12, 25.12, 29.12, 5.1, 12.1, 18.1 לפי ההודעה של ה-NBA.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionTitle("תצוגה מקדימה")
+        listOf(false to "יום רגיל", true to "יום הכפול 3").forEach { (triple, label) ->
+            Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(label, fontWeight = FontWeight.Bold)
+                    Text(il.deni.tracker.allstar.AllStar.message(a, triple), modifier = Modifier.padding(top = 4.dp))
+                    OutlinedButton(onClick = { vm.testAllStar(triple); Toast.makeText(ctx, "נשלחה התראת ניסיון", Toast.LENGTH_SHORT).show() }, modifier = Modifier.padding(top = 6.dp)) { Text("שלח לי התראת ניסיון") }
+                }
+            }
         }
     }
 }

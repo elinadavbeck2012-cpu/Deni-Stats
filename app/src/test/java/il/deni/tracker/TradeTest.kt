@@ -44,7 +44,7 @@ class TradeTest {
 
     @Test fun twoPlayersAndCash() {
         val t = TradeParser.parse("The Hawks are sending Trae Young and Buddy Hield to the Wizards for Bradley Beal and cash considerations")!!
-        assertEquals("ההוקס מעבירים את טרייי יאנג ואת באדי הילד בטרייד לוויזארדס תמורת בראדלי ביל ותשלום במזומן", TradeHebrew.compose(t, names))
+        assertEquals("ההוקס מעבירים את טרייי יאנג ובאדי הילד בטרייד לוויזארדס תמורת בראדלי ביל ותשלום במזומן", TradeHebrew.compose(t, names))
     }
 
     @Test fun notATwoTeamTradeIsLeftAlone() {
@@ -193,7 +193,7 @@ class PortersTradeKeepsPicksTest {
         val t = il.deni.tracker.trade.TradeParser.parse("The Nets are trading Michael Porter Jr., Terance Mann, two first-rounders and two second-rounders to the Pelicans for Trey Murphy III and Jordan Poole, sources said.")!!
         val he = il.deni.tracker.trade.TradeHebrew.compose(t) { it }
         println(he)
-        org.junit.Assert.assertEquals("הנטס מעבירים את Michael Porter Jr., את Terance Mann, שתי בחירות סיבוב ראשון ושתי בחירות סיבוב שני בטרייד לפליקנס תמורת Trey Murphy III ו-Jordan Poole", he)
+        org.junit.Assert.assertEquals("הנטס מעבירים את Michael Porter Jr., Terance Mann, שתי בחירות סיבוב ראשון ושתי בחירות סיבוב שני בטרייד לפליקנס תמורת Trey Murphy III ו-Jordan Poole", he)
     }
 }
 
@@ -206,5 +206,13 @@ class LearnedFromYourTranslationsTest {
             c("Orlando Magic star Franz Wagner will be reevaluated in 7-10 days with a left ankle sprain, sources told ESPN's Shams Charania on Sunday."))
         assertEquals("טוביאס האריס צפוי לערוך את הופעת הבכורה שלו העונה ביום ראשון נגד הקליפרס",
             c("San Antonio Spurs forward Tobias Harris is expected to make his season debut Sunday against the LA Clippers, sources told ESPN's Shams Charania."))
+    }
+}
+
+class GordonTradeLearnedTest {
+    @org.junit.Test fun yourCorrectedWording() {
+        val t = il.deni.tracker.trade.TradeParser.parse("The Nuggets are trading Aaron Gordon, Zeke Nnaji, a 2031 first-round pick and one second-round pick to the Clippers for Rui Hachimura, Derrick Jones Jr. and Kris Dunn, sources told ESPN's Shams Charania.")!!
+        val he = il.deni.tracker.trade.TradeHebrew.compose(t) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }
+        org.junit.Assert.assertEquals("הנאגטס מעבירים את אארון גורדון, זק נייג'י, בחירת סיבוב ראשון לשנת 2031 ובחירת סיבוב שני בטרייד לקליפרס תמורת רוי האצ'ימורה, דרק ג'ונס ג'וניור וקריס דאן", he)
     }
 }

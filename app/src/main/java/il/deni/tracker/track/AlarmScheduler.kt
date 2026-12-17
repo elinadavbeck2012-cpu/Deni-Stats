@@ -16,6 +16,7 @@ class AlarmScheduler(private val ctx: Context) {
         const val ACTION_TIPOFF = "il.deni.tracker.TIPOFF"
         const val ACTION_RECHECK = "il.deni.tracker.RECHECK"
         const val ACTION_GAMEDAY = "il.deni.tracker.GAMEDAY"
+        const val ACTION_ALLSTAR = "il.deni.tracker.ALLSTAR"
         const val ACTION_RING_START = "il.deni.tracker.RING_START"
         const val ACTION_RING_END = "il.deni.tracker.RING_END"
         /** NBA games usually end ~2h20m after tip-off; the end alarm starts checking then and keeps checking every 3 min */
@@ -116,5 +117,12 @@ class AlarmScheduler(private val ctx: Context) {
 
     fun scheduleEndCheck(gameId: String, inMs: Long) {
         setExact(System.currentTimeMillis() + inMs, pi(ACTION_RING_END, GameAlarmReceiver::class.java, gameId, PendingIntent.FLAG_UPDATE_CURRENT)!!)
+    }
+
+    /** One exact alarm for the next All-Star vote reminder; the receiver schedules the one after it. */
+    fun rescheduleAllStar(s: il.deni.tracker.allstar.AllStarSettings, nowMs: Long = System.currentTimeMillis()) {
+        val p = pi(ACTION_ALLSTAR, AllStarReceiver::class.java, "allstar", PendingIntent.FLAG_UPDATE_CURRENT)!!
+        am.cancel(p)
+        il.deni.tracker.allstar.AllStar.next(s, nowMs)?.let { setExact(it.atMs, p) }
     }
 }

@@ -5,6 +5,10 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.17", "17.12.2026", listOf(
+            "התראה יומית להצבעה לדני לאולסטאר: כל יום ב-07:00 (בשבת ב-19:00), עם כפתורי ״העתק״ ו״שלח לערוץ״, ובימי הכפול 3 ההודעה מדגישה זאת. הכול ניתן לעריכה בהגדרות",
+            "טרייד: ״את״ מופיע פעם אחת בלבד לפני השחקן הראשון (אארון גורדון, זק נייג'י, בחירת סיבוב ראשון לשנת 2031...), ושמות נוספים נוספו למילון",
+        )),
         Release("1.16", "14.12.2026", listOf(
             "סמל אפליקציה: התמונה של דני בסגנון הבלייזרס (כרטיס עם סטטיסטיקות)",
         )),

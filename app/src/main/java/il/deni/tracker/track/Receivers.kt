@@ -37,6 +37,7 @@ class BootReceiver : BroadcastReceiver() {
                 il.deni.tracker.news.NewsScheduler.apply(context, app.container.repo.newsSettings())
                 app.container.alarms.rescheduleGameDay(app.container.repo.cachedSchedule(), app.container.repo.gameDaySettings())
                 app.container.alarms.rescheduleGameAlarms(app.container.repo.cachedSchedule(), app.container.repo.alarmSettings())
+                app.container.alarms.rescheduleAllStar(app.container.repo.allStarSettings())
                 RefreshWorker.runNow(context) // fresh schedule as soon as the network is up
             } catch (e: Exception) {
                 Log.e("Deni", "boot reschedule failed", e)
@@ -140,6 +141,28 @@ class GameAlarmReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.w("Deni", "game alarm failed: $e")
                 if (action == AlarmScheduler.ACTION_RING_END) c.alarms.scheduleEndCheck(id, 3 * 60_000L)
+            } finally { pending.finish() }
+        }
+    }
+}
+
+/** Daily "vote for Deni" reminder (07:00, Saturday 19:00 by default) with copy / send-to-channel buttons. */
+class AllStarReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val c = (context.applicationContext as DeniApp).container
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                withTimeout(8_000) {
+                    val s = c.repo.allStarSettings()
+                    val now = System.currentTimeMillis()
+                    // this alarm is for the fire time that just passed; work out whether that day was a triple day
+                    val fireDay = il.deni.tracker.domain.Time.israel(now).toLocalDate().toString()
+                    if (s.enabled) c.notifier.allStar(il.deni.tracker.allstar.AllStar.message(s, fireDay in s.tripleDays), fireDay in s.tripleDays)
+                    c.alarms.rescheduleAllStar(s, now + 60_000)
+                }
+            } catch (e: Exception) {
+                Log.w("Deni", "all-star reminder failed: $e")
             } finally { pending.finish() }
         }
     }
