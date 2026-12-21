@@ -216,3 +216,10 @@ class GordonTradeLearnedTest {
         org.junit.Assert.assertEquals("הנאגטס מעבירים את אארון גורדון, זק נייג'י, בחירת סיבוב ראשון לשנת 2031 ובחירת סיבוב שני בטרייד לקליפרס תמורת רוי האצ'ימורה, דרק ג'ונס ג'וניור וקריס דאן", he)
     }
 }
+
+class DurantNikeLearnedTest {
+    @org.junit.Test fun starBeforeTeam() {
+        val c = il.deni.tracker.trade.ReportComposer.compose("Nike has terminated its partnership with Houston Rockets star Kevin Durant, effective immediately, the company told ESPN.", false) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }!!
+        org.junit.Assert.assertEquals("נייקי סיימה את השותפות שלה עם כוכב הרוקטס קווין דוראנט", c.text)
+    }
+}

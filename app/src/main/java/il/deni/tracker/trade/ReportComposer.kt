@@ -161,6 +161,21 @@ object ReportComposer {
         return null
     }
 
+    // ---- brand partnership ended: "נייקי סיימה את השותפות שלה עם כוכב הרוקטס קווין דוראנט" ----------------
+    private val brands = mapOf("nike" to "נייקי", "adidas" to "אדידס", "puma" to "פומה", "under armour" to "אנדר ארמור", "jordan brand" to "ג'ורדן",
+        "new balance" to "ניו באלאנס", "anta" to "אנטה", "li-ning" to "לי נינג", "converse" to "קונברס", "reebok" to "ריבוק", "li ning" to "לי נינג")
+
+    private fun partnership(t: String): String? {
+        val m = Regex("""^(?<brand>[A-Z][\w'’.\- ]*?)\s+(?:has\s+|have\s+)?(?:terminated|ended|ends|ending|cut ties with|severed|is ending|is terminating)\s+(?:its|their|the)?\s*(?:partnership|endorsement deal|endorsement|shoe deal|deal|contract|relationship)?\s*(?:with\s+)?(?<rest>.+)$""").find(t) ?: return null
+        val brand = brands.entries.firstOrNull { m.groups["brand"]!!.value.lowercase().contains(it.key) }?.value ?: return null
+        val rest = m.groups["rest"]!!.value
+        val name = TradeParser.names(rest).firstOrNull() ?: return null
+        val code = team(rest)
+        val star = Regex("""\b(star|guard|forward|center|big man|wing)\b""", RegexOption.IGNORE_CASE).containsMatchIn(rest)
+        val who = (if (code != null && star) "כוכב ${nick(code)} " else "") + "%NAME:$name%"
+        return "STATUS|$brand סיימה את השותפות שלה עם $who"
+    }
+
     private val days = mapOf("sunday" to "ביום ראשון", "monday" to "ביום שני", "tuesday" to "ביום שלישי", "wednesday" to "ביום רביעי",
         "thursday" to "ביום חמישי", "friday" to "ביום שישי", "saturday" to "במוצאי שבת", "tonight" to "הלילה", "tomorrow" to "מחר")
 
@@ -180,7 +195,7 @@ object ReportComposer {
     fun compose(sentence: String, emoji: Boolean, name: (String) -> String): Composed? {
         val t = TradeParser.core(sentence).trim()
         if (t.isBlank()) return null
-        val raw = injuryStatus(t)?.let { "STATUS|$it" } ?: debut(t)?.let { "STATUS|$it" } ?: fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
+        val raw = partnership(t) ?: injuryStatus(t)?.let { "STATUS|$it" } ?: debut(t)?.let { "STATUS|$it" } ?: fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
         val kind = Kind.valueOf(raw.substringBefore("|"))
         var text = raw.substringAfter("|")
         text = Regex("%NAME:(.+?)%").replace(text) { name(it.groupValues[1]) }
