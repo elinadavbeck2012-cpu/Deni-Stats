@@ -165,7 +165,21 @@ object ReportComposer {
     private val brands = mapOf("nike" to "נייקי", "adidas" to "אדידס", "puma" to "פומה", "under armour" to "אנדר ארמור", "jordan brand" to "ג'ורדן",
         "new balance" to "ניו באלאנס", "anta" to "אנטה", "li-ning" to "לי נינג", "converse" to "קונברס", "reebok" to "ריבוק", "li ning" to "לי נינג")
 
+    /** "Sixers star Jaylen Brown has a partnership with Chinese company Anta ..." -> "כוכב ה76רס ג'יילן בראון חתם על שותפות עם החברה הסינית אנטה" */
+    private fun partnershipSigned(t: String): String? {
+        val m = Regex("""(?:agreed to|signed|reached|has|have|is joining|joins|partnering|partners)\s+(?:a|an)?\s*(?:\w+\s+)?(?:partnership|endorsement deal|shoe deal|deal)?\s*(?:with|up with)\s+(?:the\s+)?(?<chinese>Chinese\s+)?(?:company\s+|brand\s+)?(?<brand>[A-Z][\w'’.\-]*(?:\s+[A-Z][\w'’.\-]*)?)""").find(t) ?: return null
+        val brand = brands.entries.firstOrNull { m.groups["brand"]!!.value.lowercase().contains(it.key) }?.value ?: return null
+        val before = t.substring(0, m.range.first)
+        val name = TradeParser.names(before).firstOrNull() ?: return null
+        val code = team(before)
+        val star = Regex("""\b(star|guard|forward|center|big man|wing)\b""", RegexOption.IGNORE_CASE).containsMatchIn(before)
+        val who = (if (code != null && star) "כוכב ${nick(code)} " else "") + "%NAME:$name%"
+        val firm = if (m.groups["chinese"] != null) "החברה הסינית $brand" else brand
+        return "STATUS|$who חתם על שותפות עם $firm"
+    }
+
     private fun partnership(t: String): String? {
+        partnershipSigned(t)?.let { return it }
         val m = Regex("""^(?<brand>[A-Z][\w'’.\- ]*?)\s+(?:has\s+|have\s+)?(?:terminated|ended|ends|ending|cut ties with|severed|is ending|is terminating)\s+(?:its|their|the)?\s*(?:partnership|endorsement deal|endorsement|shoe deal|deal|contract|relationship)?\s*(?:with\s+)?(?<rest>.+)$""").find(t) ?: return null
         val brand = brands.entries.firstOrNull { m.groups["brand"]!!.value.lowercase().contains(it.key) }?.value ?: return null
         val rest = m.groups["rest"]!!.value

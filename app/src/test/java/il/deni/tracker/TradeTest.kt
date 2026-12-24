@@ -223,3 +223,10 @@ class DurantNikeLearnedTest {
         org.junit.Assert.assertEquals("נייקי סיימה את השותפות שלה עם כוכב הרוקטס קווין דוראנט", c.text)
     }
 }
+
+class SixersAntaTest {
+    @org.junit.Test fun seventySixersWording() {
+        val c = il.deni.tracker.trade.ReportComposer.compose("Philadelphia 76ers star Jaylen Brown has agreed to a partnership with Chinese company Anta, sources told ESPN.", false) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }!!
+        org.junit.Assert.assertEquals("כוכב ה76רס ג'יילן בראון חתם על שותפות עם החברה הסינית אנטה", c.text)
+    }
+}

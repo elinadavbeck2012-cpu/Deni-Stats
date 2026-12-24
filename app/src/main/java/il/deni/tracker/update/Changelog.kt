@@ -5,6 +5,9 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.19", "24.12.2026", listOf(
+            "פילדלפיה נכתבת ״ה76רס״ (לא ״הסבנטי סיקסרס״), ודיווחי חתימה על שותפות עם מותג נכתבים בהיגיון: ״כוכב ה76רס ג'יילן בראון חתם על שותפות עם החברה הסינית אנטה״",
+        )),
         Release("1.18", "21.12.2026", listOf(
             "דיווחי שותפות עם מותג (נייקי וכו'): ״נייקי סיימה את השותפות שלה עם כוכב הרוקטס קווין דוראנט״ – התואר ״כוכב״ תמיד לפני הקבוצה, גם בניסוח של כותב הדיווחים",
         )),
