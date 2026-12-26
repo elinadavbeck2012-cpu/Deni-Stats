@@ -67,7 +67,20 @@ object ReportComposer {
         return "SIGN|%NAME:$name% חתם על $kind${money?.let { " $it" } ?: ""}${yrs?.let { " $it" } ?: ""} עם ${nick(code)}"
     }
 
+    /** "The Bucks released Gary Trent Jr. on Friday and Trent now intends to sign a veteran minimum deal with the Trail Blazers"
+     *  -> "מילוואקי באקס שחררו את גארי טרנט ג'וניור שיחתום רשמית בפורטלנד על שכר מינימום" */
+    private fun waiveThenSign(t: String): String? {
+        val m = Regex("""^(?<team>.+?)\s+(?:have\s+|has\s+)?(?:released|waived|cut|are waiving|are releasing)\s+(?<rest>.+?)(?:\s+on\s+\w+)?(?:,|\s+and|\s+who)\s+.*?(?:intends? to sign|will sign|expected to sign|plans to sign|to sign|agreed to sign|signing)\s+(?<deal>.*?)\s+with\s+(?:the\s+)?(?<team2>.+)$""", RegexOption.IGNORE_CASE).find(t) ?: return null
+        val c1 = team(m.groups["team"]!!.value) ?: return null
+        val c2 = team(m.groups["team2"]!!.value) ?: return null
+        val name = TradeParser.names(m.groups["rest"]!!.value).firstOrNull() ?: return null
+        val minimum = m.groups["deal"]!!.value.contains("minimum", true)
+        val deal = if (minimum) " על שכר מינימום" else ""
+        return "WAIVE|${fullHe(c1)} שחררו את %NAME:$name% שיחתום רשמית ב${TeamNames.he(c2)}$deal"
+    }
+
     private fun waive(t: String): String? {
+        waiveThenSign(t)?.let { return it }
         val m = Regex("""^(?<team>.+?)\s+(?<aux>(?:(?:are|is|have|has|will)\s+)*)(?<v>waiving|waived|releasing|released|cutting|cut|waive|release)\s+(?<rest>.+)$""", RegexOption.IGNORE_CASE).find(t) ?: return null
         val code = team(m.groups["team"]!!.value) ?: return null
         val names = TradeParser.names(m.groups["rest"]!!.value)

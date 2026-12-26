@@ -230,3 +230,10 @@ class SixersAntaTest {
         org.junit.Assert.assertEquals("כוכב ה76רס ג'יילן בראון חתם על שותפות עם החברה הסינית אנטה", c.text)
     }
 }
+
+class TrentWaivedTest {
+    @org.junit.Test fun releasedThenSigns() {
+        val c = il.deni.tracker.trade.ReportComposer.compose("The Bucks released Gary Trent Jr. on Friday and Trent now intends to sign a veteran minimum deal with the Trail Blazers, sources told ESPN.", false) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }!!
+        org.junit.Assert.assertEquals("מילוואקי באקס שחררו את גארי טרנט ג'וניור שיחתום רשמית בפורטלנד על שכר מינימום", c.text)
+    }
+}

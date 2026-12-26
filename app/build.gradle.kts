@@ -14,8 +14,8 @@ android {
         applicationId = "il.deni.tracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "1.19"
+        versionCode = 21
+        versionName = "1.20"
         // all modern phones are arm64; this keeps the APK small (the translation library ships native code)
         ndk { abiFilters += listOf("arm64-v8a") }
     }
