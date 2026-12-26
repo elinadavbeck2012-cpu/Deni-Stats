@@ -35,6 +35,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _style.value = s
         viewModelScope.launch { repo.saveStyle(s) }
     }
+    fun setQuarters(gameId: String, on: Boolean) { viewModelScope.launch { repo.setQuarters(gameId, on) } }
     fun testNotification() = c.notifier.test()
 
     /** Sends a REAL notification of the given kind with realistic content, so you can see and tap it. */

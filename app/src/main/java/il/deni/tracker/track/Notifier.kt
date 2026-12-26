@@ -164,6 +164,22 @@ class Notifier(private val ctx: Context) {
         post(5300, n)
     }
 
+    /** End of a quarter: the summary so far; buttons: copy / send to the channel. */
+    fun quarter(gameId: String, q: Int, text: String) {
+        fun act(extra: String, rc: Int) = PendingIntent.getActivity(ctx, rc, Intent(ctx, ShareActivity::class.java).putExtra(extra, text)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val base = gameId.hashCode() + 100 * q
+        val n = NotificationCompat.Builder(ctx, CH_EVENTS)
+            .setSmallIcon(R.drawable.ic_stat_deni).setContentTitle(MessageFormatter.quarterTitle(q) + " 🏀")
+            .setContentText(text.lines().drop(1).take(2).joinToString(" · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .addAction(0, "העתק", act(ShareActivity.EXTRA_COPY_TEXT, base + 1))
+            .addAction(0, "שלח לערוץ", act(ShareActivity.EXTRA_SEND_TEXT, base + 2))
+            .build()
+        post(base + 3, n)
+    }
+
     /** Settings -> "send test notification": proves notifications work on this phone. */
     fun test() = post(777, event(null, "זו התראת בדיקה. אם אתה רואה אותה, ההתראות עובדות ✅"))
 

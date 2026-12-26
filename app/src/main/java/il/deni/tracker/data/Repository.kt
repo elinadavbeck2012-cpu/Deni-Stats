@@ -391,6 +391,26 @@ class Repository(
     }
 
     /** [style] = null uses the style chosen in settings. */
+    // ---- quarter summaries (per game switch) ---------------------------------------------------------
+    suspend fun quartersOn(gameId: String) = flag("quarters:$gameId")
+    suspend fun setQuarters(gameId: String, on: Boolean) = if (on) setFlag("quarters:$gameId") else clearFlag("quarters:$gameId")
+
+    /** Same message as the game summary, but with the stats up to the end of quarter [q] and a title line. Null if Deni has not played yet. */
+    suspend fun quarterMessage(detail: GameDetail, q: Int): String? {
+        val me = cachedIdentity()
+        val line = findDeni(detail, me)?.takeIf { it.played } ?: return null
+        val game = detail.summary
+        val teamCode = line.teamCode
+        val mine = game.side(teamCode) ?: return null
+        val opp = game.opponentOf(teamCode) ?: return null
+        val body = MessageFormatter.format(
+            teamHe = TeamNames.he(mine.team), opponentHe = TeamNames.he(opp.team),
+            teamScore = mine.score ?: 0, opponentScore = opp.score ?: 0,
+            teamWins = null, teamLosses = null, line = line, highs = null, style = currentStyle(),
+        )
+        return "*${MessageFormatter.quarterTitle(q)}*\n$body"
+    }
+
     suspend fun messageFor(detail: GameDetail, style: MessageStyle? = null): String {
         val me = cachedIdentity()
         val schedule = cachedSchedule()

@@ -177,6 +177,20 @@ private fun LastGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOp
     }
 }
 
+/** Per-game switch: a summary message at the end of every quarter. */
+@Composable
+fun QuarterSwitch(vm: MainViewModel, gameId: String) {
+    var on by remember(gameId) { mutableStateOf(false) }
+    LaunchedEffect(gameId) { on = vm.repo.quartersOn(gameId) }
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("סיכומי רבעים", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("בסוף כל רבע (עד סוף הרבע השלישי) תגיע הודעה כמו סיכום המשחק, עם העתק ושלח לערוץ", style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = on, onCheckedChange = { on = it; vm.setQuarters(gameId, it) })
+    }
+}
+
 @Composable
 private fun NextGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOpen: (String) -> Unit, onGameDay: (String) -> Unit) {
     val opp = g.opponentOf(myCode) ?: g.away
@@ -190,6 +204,7 @@ private fun NextGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOp
             StageChip(g.stage, g.stageNote)
             Text("${Time.day(g.startUtcMs)} · ${Time.hour(g.startUtcMs)} (שעון ישראל)", style = MaterialTheme.typography.titleMedium)
             if (g.status == GameStatus.SCHEDULED) OutlinedButton(onClick = { onGameDay(g.id) }, modifier = Modifier.padding(top = 8.dp)) { Text("🏀 גיים דיי: תמונה והודעה") }
+            if (g.status == GameStatus.SCHEDULED || g.status == GameStatus.LIVE) QuarterSwitch(vm, g.id)
             if (g.status == GameStatus.LIVE) {
                 val mine = g.side(myCode)!!
                 Spacer(Modifier.height(8.dp))
@@ -266,6 +281,7 @@ fun GameScreen(vm: MainViewModel, gameId: String, onGameDay: (String) -> Unit = 
         if (summary.status == GameStatus.LIVE) {
             item { Spacer(Modifier.height(12.dp)); OnCourtBanner(deni, detail?.onCourtMethod ?: OnCourtMethod.UNKNOWN) }
         }
+        if (summary.status == GameStatus.SCHEDULED || summary.status == GameStatus.LIVE) item { QuarterSwitch(vm, summary.id) }
         if (summary.status == GameStatus.SCHEDULED) {
             item { Button(onClick = { onGameDay(summary.id) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("🏀 גיים דיי: תמונה והודעה") } }
         }

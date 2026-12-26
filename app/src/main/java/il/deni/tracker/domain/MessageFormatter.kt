@@ -94,6 +94,8 @@ object MessageFormatter {
         return out.joinToString("\n")
     }
 
+    fun quarterTitle(q: Int) = when (q) { 1 -> "סיכום רבע ראשון"; 2 -> "סיכום מחצית"; 3 -> "סיכום רבע שלישי"; else -> "סיכום רבע $q" }
+
     /** Categories with 10+ among points, rebounds, assists, steals, blocks. */
     fun doubleLabel(p: PlayerLine): String? = when (listOf(p.pts, p.reb, p.ast, p.stl, p.blk).count { it >= 10 }) {
         0, 1 -> null

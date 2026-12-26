@@ -248,3 +248,11 @@ class DerozanEdwardsTest {
         il.deni.tracker.news.NewsClassifier.classify("Sources: DeMar DeRozan, Nuggets exploring split amid frustration over his role", "Frustrated by his diminishing role, DeMar DeRozan isn't expected to rejoin the Nuggets in the near future while either a trade or release is explored, sources told ESPN."))
     @org.junit.Test fun strayEnglishRejected() = org.junit.Assert.assertFalse(il.deni.tracker.news.HebrewChecker.check("הטימברוולבס אנתוני אדוארדס החלה אימון Star Guard בבית המשפט", "x").ok)
 }
+
+class QuarterTitleTest {
+    @org.junit.Test fun titles() {
+        org.junit.Assert.assertEquals("סיכום רבע ראשון", il.deni.tracker.domain.MessageFormatter.quarterTitle(1))
+        org.junit.Assert.assertEquals("סיכום מחצית", il.deni.tracker.domain.MessageFormatter.quarterTitle(2))
+        org.junit.Assert.assertEquals("סיכום רבע שלישי", il.deni.tracker.domain.MessageFormatter.quarterTitle(3))
+    }
+}

@@ -101,8 +101,19 @@ private class ServiceHost(private val c: il.deni.tracker.AppContainer, private v
             repo.setFlag("alarm:end:$gameId")
             names(d).let { (a, b) -> il.deni.tracker.alarm.GameAlarm.ring(c.app, il.deni.tracker.alarm.AlarmKind.END, "$a נגד $b · ההודעה מוכנה לשליחה") }
         }
+        quarterSummary(d)
         val me = repo.cachedIdentity()
         c.notifier.updateLive(gameId, d, me, repo.findDeni(d, me))
+    }
+
+    /** Quarter summaries (if switched on for this game): Q1, half-time (Q2) and Q3. The end of Q4 is the normal game summary. */
+    private suspend fun quarterSummary(d: GameDetail) {
+        if (d.summary.status != GameStatus.LIVE || !repo.quartersOn(gameId)) return
+        val q = if (d.summary.onBreak) d.summary.period else d.summary.period - 1
+        if (q !in 1..3 || repo.flag("qsum:$gameId:$q")) return
+        val text = repo.quarterMessage(d, q) ?: return
+        repo.setFlag("qsum:$gameId:$q")
+        c.notifier.quarter(gameId, q, text)
     }
 
     override suspend fun onFinalStable(d: GameDetail) {
