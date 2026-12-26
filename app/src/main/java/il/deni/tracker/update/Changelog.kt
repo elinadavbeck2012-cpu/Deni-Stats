@@ -5,6 +5,9 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.24", "26.12.2026", listOf(
+            "במקום סיכומי רבעים: סיכום מחצית בלבד, עם הכותרת ״דני במשחק כרגע:״",
+        )),
         Release("1.23", "26.12.2026", listOf(
             "סיכומי רבעים: לחיצה על ההתראה פותחת ישר את וואטסאפ עם ההודעה מוכנה לשליחה לערוץ, וההודעות של כל הרבעים נשמרות במסך המשחק עם כפתורי ״העתק״ ו״שלח לערוץ״",
         )),

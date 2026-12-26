@@ -406,9 +406,9 @@ class Repository(
         val body = MessageFormatter.format(
             teamHe = TeamNames.he(mine.team), opponentHe = TeamNames.he(opp.team),
             teamScore = mine.score ?: 0, opponentScore = opp.score ?: 0,
-            teamWins = null, teamLosses = null, line = line, highs = null, style = currentStyle(),
+            teamWins = null, teamLosses = null, line = line, highs = null, style = currentStyle().copy(headerText = "דני במשחק כרגע:"),
         )
-        return "*${MessageFormatter.quarterTitle(q)}*\n$body"
+        return body
     }
 
     suspend fun messageFor(detail: GameDetail, style: MessageStyle? = null): String {

@@ -184,8 +184,8 @@ fun QuarterSwitch(vm: MainViewModel, gameId: String) {
     LaunchedEffect(gameId) { on = vm.repo.quartersOn(gameId) }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("סיכומי רבעים", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text("בסוף כל רבע (עד סוף הרבע השלישי) תגיע הודעה כמו סיכום המשחק, עם העתק ושלח לערוץ", style = MaterialTheme.typography.bodySmall)
+            Text("סיכום מחצית", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("במחצית תגיע הודעה מוכנה כמו סיכום המשחק (״דני במשחק כרגע״), עם העתק ושלח לערוץ", style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = on, onCheckedChange = { on = it; vm.setQuarters(gameId, it) })
     }
@@ -195,7 +195,7 @@ fun QuarterSwitch(vm: MainViewModel, gameId: String) {
 @Composable
 private fun QuarterMessages(vm: MainViewModel, gameId: String, period: Int, status: GameStatus) {
     var msgs by remember(gameId) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
-    LaunchedEffect(gameId, period, status) { msgs = (1..3).mapNotNull { q -> vm.repo.text("qmsg:$gameId:$q")?.let { q to it } } }
+    LaunchedEffect(gameId, period, status) { msgs = (2..2).mapNotNull { q -> vm.repo.text("qmsg:$gameId:$q")?.let { q to it } } }
     val clipboard = LocalClipboardManager.current
     val ctx = LocalContext.current
     msgs.forEach { (q, text) ->
