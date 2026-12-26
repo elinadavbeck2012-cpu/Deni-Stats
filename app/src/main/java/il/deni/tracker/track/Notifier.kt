@@ -174,6 +174,7 @@ class Notifier(private val ctx: Context) {
             .setContentText(text.lines().drop(1).take(2).joinToString(" · "))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .setContentIntent(act(ShareActivity.EXTRA_SEND_TEXT, base + 4)) // tap = straight to WhatsApp, ready to send
             .addAction(0, "העתק", act(ShareActivity.EXTRA_COPY_TEXT, base + 1))
             .addAction(0, "שלח לערוץ", act(ShareActivity.EXTRA_SEND_TEXT, base + 2))
             .build()

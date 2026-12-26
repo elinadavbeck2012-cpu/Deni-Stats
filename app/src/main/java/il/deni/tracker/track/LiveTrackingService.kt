@@ -113,6 +113,7 @@ private class ServiceHost(private val c: il.deni.tracker.AppContainer, private v
         if (q !in 1..3 || repo.flag("qsum:$gameId:$q")) return
         val text = repo.quarterMessage(d, q) ?: return
         repo.setFlag("qsum:$gameId:$q")
+        repo.putText("qmsg:$gameId:$q", text)
         c.notifier.quarter(gameId, q, text)
     }
 

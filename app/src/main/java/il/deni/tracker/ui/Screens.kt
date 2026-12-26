@@ -191,6 +191,28 @@ fun QuarterSwitch(vm: MainViewModel, gameId: String) {
     }
 }
 
+/** The quarter summaries already sent for this game, each ready to copy / send to the channel. */
+@Composable
+private fun QuarterMessages(vm: MainViewModel, gameId: String, period: Int, status: GameStatus) {
+    var msgs by remember(gameId) { mutableStateOf<List<Pair<Int, String>>>(emptyList()) }
+    LaunchedEffect(gameId, period, status) { msgs = (1..3).mapNotNull { q -> vm.repo.text("qmsg:$gameId:$q")?.let { q to it } } }
+    val clipboard = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    msgs.forEach { (q, text) ->
+        SectionTitle(MessageFormatter.quarterTitle(q))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { clipboard.setText(AnnotatedString(text)); Toast.makeText(ctx, "הועתק", Toast.LENGTH_SHORT).show() }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("העתק")
+                }
+                OutlinedButton(onClick = { il.deni.tracker.track.WhatsAppShare.send(ctx, text) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("שלח לערוץ 💬") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NextGameCard(vm: MainViewModel, g: GameSummary, myCode: String, onOpen: (String) -> Unit, onGameDay: (String) -> Unit) {
     val opp = g.opponentOf(myCode) ?: g.away
@@ -282,6 +304,7 @@ fun GameScreen(vm: MainViewModel, gameId: String, onGameDay: (String) -> Unit = 
             item { Spacer(Modifier.height(12.dp)); OnCourtBanner(deni, detail?.onCourtMethod ?: OnCourtMethod.UNKNOWN) }
         }
         if (summary.status == GameStatus.SCHEDULED || summary.status == GameStatus.LIVE) item { QuarterSwitch(vm, summary.id) }
+        if (summary.status != GameStatus.SCHEDULED) item(key = "quarter-messages") { QuarterMessages(vm, summary.id, summary.period, summary.status) }
         if (summary.status == GameStatus.SCHEDULED) {
             item { Button(onClick = { onGameDay(summary.id) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("🏀 גיים דיי: תמונה והודעה") } }
         }
