@@ -203,6 +203,39 @@ object ReportComposer {
         return "STATUS|$brand סיימה את השותפות שלה עם $who"
     }
 
+    // ---- return timeline / role reports ---------------------------------------------------------------
+    private val months = mapOf("january" to "ינואר", "february" to "פברואר", "march" to "מרץ", "april" to "אפריל", "may" to "מאי", "june" to "יוני",
+        "july" to "יולי", "august" to "אוגוסט", "september" to "ספטמבר", "october" to "אוקטובר", "november" to "נובמבר", "december" to "דצמבר")
+
+    private fun starPrefix(before: String, code: String?) =
+        if (code != null && Regex("""\b(star|guard|forward|center|big man|wing)\b""", RegexOption.IGNORE_CASE).containsMatchIn(before)) "כוכב ${nick(code)} " else ""
+
+    /** "Timberwolves star guard Anthony Edwards has begun on-court workouts and is targeting a mid-to-late January return" */
+    private fun workouts(t: String): String? {
+        val m = Regex("""(?:has\s+)?begun\s+(?:on-court\s+)?workouts.*?targeting\s+(?:a\s+)?(?<when>(?:early|mid|late|mid-to-late|early-to-mid)\s+)?(?<month>[A-Za-z]+)\s+return""", RegexOption.IGNORE_CASE).find(t) ?: return null
+        val month = months[m.groups["month"]!!.value.lowercase()] ?: return null
+        val before = t.substring(0, m.range.first)
+        val name = TradeParser.names(before).firstOrNull() ?: return null
+        val w = when (m.groups["when"]?.value?.trim()?.lowercase()) {
+            "early" -> "בתחילת "; "mid" -> "באמצע "; "late" -> "בסוף "; "mid-to-late" -> "באמצע-סוף "; "early-to-mid" -> "בתחילת-אמצע "; else -> "ב"
+        }
+        return "STATUS|${starPrefix(before, team(before))}%NAME:$name% החל אימוני מגרש ומכוון לחזרה $w$month"
+    }
+
+    /** "Frustrated by his diminishing role, DeMar DeRozan isn't expected to rejoin the Nuggets ... while either a trade or release is explored" */
+    private fun notRejoining(t: String): String? {
+        if (!Regex("""(?:isn't|is not|not)\s+expected\s+to\s+rejoin""", RegexOption.IGNORE_CASE).containsMatchIn(t)) return null
+        val name = TradeParser.names(t.replace(Regex("""^\s*frustrat\w*[^,]*,\s*""", RegexOption.IGNORE_CASE), "")).firstOrNull() ?: return null
+        val code = team(t) ?: return null
+        val frustrated = Regex("""frustrat\w*\s+(?:by|over|with)\s+(?:his\s+)?(?:diminishing|reduced|limited|smaller)\s+role""", RegexOption.IGNORE_CASE).containsMatchIn(t)
+        val explored = when {
+            Regex("""trade or release|release or trade""", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "נבחן טרייד או שחרור"
+            Regex("""\btrade\b""", RegexOption.IGNORE_CASE).containsMatchIn(t) -> "נבחן טרייד"
+            else -> null
+        }
+        return "STATUS|%NAME:$name% לא צפוי לחזור ל${nick(code).removePrefix("ה")} בעתיד הקרוב" + (if (frustrated) " על רקע תסכולו מהקטנת תפקידו" else "") + (explored?.let { ", ו$it" } ?: "")
+    }
+
     private val days = mapOf("sunday" to "ביום ראשון", "monday" to "ביום שני", "tuesday" to "ביום שלישי", "wednesday" to "ביום רביעי",
         "thursday" to "ביום חמישי", "friday" to "ביום שישי", "saturday" to "במוצאי שבת", "tonight" to "הלילה", "tomorrow" to "מחר")
 
@@ -222,7 +255,7 @@ object ReportComposer {
     fun compose(sentence: String, emoji: Boolean, name: (String) -> String): Composed? {
         val t = TradeParser.core(sentence).trim()
         if (t.isBlank()) return null
-        val raw = partnership(t) ?: injuryStatus(t)?.let { "STATUS|$it" } ?: debut(t)?.let { "STATUS|$it" } ?: fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
+        val raw = workouts(t) ?: notRejoining(t) ?: partnership(t) ?: injuryStatus(t)?.let { "STATUS|$it" } ?: debut(t)?.let { "STATUS|$it" } ?: fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
         val kind = Kind.valueOf(raw.substringBefore("|"))
         var text = raw.substringAfter("|")
         text = Regex("%NAME:(.+?)%").replace(text) { name(it.groupValues[1]) }

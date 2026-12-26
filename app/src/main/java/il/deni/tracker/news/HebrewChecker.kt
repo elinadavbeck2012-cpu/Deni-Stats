@@ -22,6 +22,8 @@ object HebrewChecker {
         if (words.size > 90) problems += "ארוך מדי"
         if (Regex("XQ", RegexOption.IGNORE_CASE).containsMatchIn(t)) problems += "נשארו סימוני מערכת (שם קבוצה לא שוחזר)"
         val latin = latinWord.findAll(t).map { it.value }.toList()
+        val stray = latin.filter { it.uppercase() !in setOf("ESPN", "NBA", "MVP") }
+        if (stray.isNotEmpty()) problems += "נשארו מילים באנגלית: ${stray.take(3).joinToString()}"
         if (latin.size > 3) problems += "נשארו מילים באנגלית: ${latin.take(3).joinToString()}"
         for (n in digits.findAll(english).map { it.value }.filter { it.length <= 4 || it.contains('.') }.distinct()) {
             if (n !in t && n.replace(",", "") !in t) problems += "המספר $n נעלם"

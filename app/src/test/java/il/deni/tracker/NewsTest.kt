@@ -197,7 +197,7 @@ class NewsPollingTest {
             if (!works) return null
             val filler = listOf("שלום", "בית", "ספר", "גדול", "ירוק", "מהיר", "חדש", "טוב")
             var i = 0
-            return "עברית: " + english.replace(Regex("\\b[a-z]{2,}\\b")) { filler[i++ % filler.size] }
+            return "עברית: " + english.replace(Regex("\\b[A-Za-z]{2,}\\b")) { if (it.value.startsWith("XQ") || it.value == "ESPN") it.value else filler[i++ % filler.size] }
         }
         override suspend fun isModelReady() = works
         override suspend fun downloadModel() = works

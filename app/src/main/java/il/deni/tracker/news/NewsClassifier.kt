@@ -11,6 +11,7 @@ object NewsClassifier {
 
     private val notAnActualTrade = listOf(
         Regex("""(want|wants|wanted|request|requests|requested|seek|seeks|seeking|explor\w+|looking for|look for|shop|shops|shopping|open to|discuss\w*|inquir\w+|interest\w*|demand\w*|push\w*|pursu\w+|fielding)\W+(?:\w+\W+){0,3}?trades?\b""", RegexOption.IGNORE_CASE),
+        Regex("""\btrades?\s+or\s+release\b|\brelease\s+or\s+trade\b|\btrade\b(?:\W+\w+){0,6}?\W+(?:is|are|being)\s+explored""", RegexOption.IGNORE_CASE),
         Regex("""\btrade\s+(request|exception|talks?|market|deadline|rumors?|window|chip|asset|value|kicker)""", RegexOption.IGNORE_CASE),
         Regex("""\b(no[- ]trade|won't trade|will not trade|not trading|not to trade|failed to trade|failed trade|traded from|was traded|were traded)\b""", RegexOption.IGNORE_CASE),
     )

@@ -237,3 +237,14 @@ class TrentWaivedTest {
         org.junit.Assert.assertEquals("מילוואקי באקס שחררו את גארי טרנט ג'וניור שיחתום רשמית בפורטלנד על שכר מינימום", c.text)
     }
 }
+
+class DerozanEdwardsTest {
+    private fun c(s: String) = il.deni.tracker.trade.ReportComposer.compose(s, false) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }!!.text
+    @org.junit.Test fun edwards() = org.junit.Assert.assertEquals("כוכב הטימברוולבס אנתוני אדוארדס החל אימוני מגרש ומכוון לחזרה באמצע-סוף ינואר",
+        c("Timberwolves star guard Anthony Edwards has begun on-court workouts and is targeting a mid-to-late January return, according to ESPN's Shams Charania."))
+    @org.junit.Test fun derozan() = org.junit.Assert.assertEquals("דמאר דרוזן לא צפוי לחזור לנאגטס בעתיד הקרוב על רקע תסכולו מהקטנת תפקידו, ונבחן טרייד או שחרור",
+        c("Frustrated by his diminishing role, DeMar DeRozan isn't expected to rejoin the Nuggets in the near future while either a trade or release is explored, sources told ESPN."))
+    @org.junit.Test fun notATrade() = org.junit.Assert.assertEquals(il.deni.tracker.news.NewsKind.REPORT,
+        il.deni.tracker.news.NewsClassifier.classify("Sources: DeMar DeRozan, Nuggets exploring split amid frustration over his role", "Frustrated by his diminishing role, DeMar DeRozan isn't expected to rejoin the Nuggets in the near future while either a trade or release is explored, sources told ESPN."))
+    @org.junit.Test fun strayEnglishRejected() = org.junit.Assert.assertFalse(il.deni.tracker.news.HebrewChecker.check("הטימברוולבס אנתוני אדוארדס החלה אימון Star Guard בבית המשפט", "x").ok)
+}

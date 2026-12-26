@@ -5,6 +5,10 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.21", "26.12.2026", listOf(
+            "דיווח על דרוזן (לא צפוי לחזור לנאגטס, נבחן טרייד או שחרור) ועל אדוארדס (החל אימוני מגרש, חזרה באמצע-סוף ינואר) נכתבים עכשיו בעברית תקינה, ודיווח כזה כבר לא מסומן כ״טרייד״",
+            "בדיקת העברית מחמירה: כל מילה באנגלית שנשארה בתרגום (חוץ מ-ESPN/NBA) פוסלת אותו",
+        )),
         Release("1.20", "26.12.2026", listOf(
             "שחרור שחקן שחותם מיד בקבוצה אחרת: ״מילוואקי באקס שחררו את גארי טרנט ג'וניור שיחתום רשמית בפורטלנד על שכר מינימום״ (בלי שמות כפולים/שבורים)",
         )),
