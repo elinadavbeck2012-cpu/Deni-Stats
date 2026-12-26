@@ -304,7 +304,7 @@ fun GameScreen(vm: MainViewModel, gameId: String, onGameDay: (String) -> Unit = 
             item { Spacer(Modifier.height(12.dp)); OnCourtBanner(deni, detail?.onCourtMethod ?: OnCourtMethod.UNKNOWN) }
         }
         if (summary.status == GameStatus.SCHEDULED || summary.status == GameStatus.LIVE) item { QuarterSwitch(vm, summary.id) }
-        if (summary.status != GameStatus.SCHEDULED) item(key = "quarter-messages") { QuarterMessages(vm, summary.id, summary.period, summary.status) }
+        if (summary.status == GameStatus.LIVE) item(key = "quarter-messages") { QuarterMessages(vm, summary.id, summary.period, summary.status) }
         if (summary.status == GameStatus.SCHEDULED) {
             item { Button(onClick = { onGameDay(summary.id) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text("🏀 גיים דיי: תמונה והודעה") } }
         }

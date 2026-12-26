@@ -5,6 +5,9 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.25", "26.12.2026", listOf(
+            "כשהמשחק נגמר, סיכום המחצית נעלם ממסך המשחק ונשאר רק סיכום המשחק הרגיל",
+        )),
         Release("1.24", "26.12.2026", listOf(
             "במקום סיכומי רבעים: סיכום מחצית בלבד, עם הכותרת ״דני במשחק כרגע:״",
         )),
