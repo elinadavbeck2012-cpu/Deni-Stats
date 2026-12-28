@@ -236,6 +236,16 @@ object ReportComposer {
         return "STATUS|%NAME:$name% לא צפוי לחזור ל${nick(code).removePrefix("ה")} בעתיד הקרוב" + (if (frustrated) " על רקע תסכולו מהקטנת תפקידו" else "") + (explored?.let { ", ו$it" } ?: "")
     }
 
+    /** "DeMar DeRozan and the Nuggets have agreed to part ways" -> "דמאר דרוזן והנאגטס סיכמו על פרידה והשחקן לא ימשיך בקבוצה" */
+    private fun partWays(t: String): String? {
+        val m = Regex("""^(?<a>.+?)\s+and\s+(?:the\s+)?(?<b>.+?)\s+(?:have\s+|has\s+)?(?:mutually\s+)?(?:agreed to|agree to|decided to|are set to|will)\s+(?:part ways|a split|split|separate|a separation|go separate ways)""", RegexOption.IGNORE_CASE).find(t) ?: return null
+        val a = m.groups["a"]!!.value; val b = m.groups["b"]!!.value
+        val teamFirst = team(a) != null && team(b) == null
+        val code = (if (teamFirst) team(a) else team(b)) ?: return null
+        val name = TradeParser.names(if (teamFirst) b else a).firstOrNull() ?: return null
+        return "STATUS|%NAME:$name% ו${nick(code)} סיכמו על פרידה והשחקן לא ימשיך בקבוצה"
+    }
+
     private val days = mapOf("sunday" to "ביום ראשון", "monday" to "ביום שני", "tuesday" to "ביום שלישי", "wednesday" to "ביום רביעי",
         "thursday" to "ביום חמישי", "friday" to "ביום שישי", "saturday" to "במוצאי שבת", "tonight" to "הלילה", "tomorrow" to "מחר")
 
@@ -255,7 +265,7 @@ object ReportComposer {
     fun compose(sentence: String, emoji: Boolean, name: (String) -> String): Composed? {
         val t = TradeParser.core(sentence).trim()
         if (t.isBlank()) return null
-        val raw = workouts(t) ?: notRejoining(t) ?: partnership(t) ?: injuryStatus(t)?.let { "STATUS|$it" } ?: debut(t)?.let { "STATUS|$it" } ?: fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
+        val raw = partWays(t)?.let { it } ?: workouts(t) ?: notRejoining(t) ?: partnership(t) ?: injuryStatus(t)?.let { "STATUS|$it" } ?: debut(t)?.let { "STATUS|$it" } ?: fire(t) ?: hire(t) ?: waive(t) ?: sign(t) ?: injury(t) ?: return null
         val kind = Kind.valueOf(raw.substringBefore("|"))
         var text = raw.substringAfter("|")
         text = Regex("%NAME:(.+?)%").replace(text) { name(it.groupValues[1]) }

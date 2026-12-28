@@ -256,3 +256,9 @@ class QuarterTitleTest {
         org.junit.Assert.assertEquals("סיכום רבע שלישי", il.deni.tracker.domain.MessageFormatter.quarterTitle(3))
     }
 }
+
+class PartWaysTest {
+    private fun c(s: String) = il.deni.tracker.trade.ReportComposer.compose(s, false) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }!!.text
+    @org.junit.Test fun derozan() = org.junit.Assert.assertEquals("דמאר דרוזן והנאגטס סיכמו על פרידה והשחקן לא ימשיך בקבוצה",
+        c("DeMar DeRozan and the Nuggets have agreed to part ways, sources told ESPN."))
+}
