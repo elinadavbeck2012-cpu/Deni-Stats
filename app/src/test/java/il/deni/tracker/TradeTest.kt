@@ -262,3 +262,11 @@ class PartWaysTest {
     @org.junit.Test fun derozan() = org.junit.Assert.assertEquals("דמאר דרוזן והנאגטס סיכמו על פרידה והשחקן לא ימשיך בקבוצה",
         c("DeMar DeRozan and the Nuggets have agreed to part ways, sources told ESPN."))
 }
+
+class DavisTradeLearnedTest {
+    @org.junit.Test fun davisTrade() {
+        val t = il.deni.tracker.trade.TradeParser.parse("The Washington Wizards traded 10-time NBA All-Star Anthony Davis to the Golden State Warriors for Draymond Green, Kristaps Porzingis, Moses Moody and an unprotected 2032 first-round pick, league sources told ESPN's Shams Charania on Tuesday.")!!
+        val he = il.deni.tracker.trade.TradeHebrew.compose(t) { il.deni.tracker.trade.PlayerNames.resolve(it, emptyMap()) }
+        org.junit.Assert.assertEquals("הוויזארדס מעבירים את אנתוני דייויס בטרייד לווריורס תמורת דריימונד גרין, קריסטפס פורזינגיס, מוזס מודי ובחירת סיבוב ראשון לא מוגנת לשנת 2032", he)
+    }
+}

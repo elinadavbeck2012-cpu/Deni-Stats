@@ -23,6 +23,7 @@ data class TradeAsset(
     val year: Int? = null,
     val fromCode: String? = null,
     val isProtected: Boolean = false,
+    val isUnprotected: Boolean = false,
 )
 
 /** [fromCode] sends [players] to [toCode] and gets [assets] back. */
@@ -53,18 +54,26 @@ object TradeParser {
     /** cut the attribution that follows the facts: ", sources told ESPN..." / ", Oklahoma City announced Sunday" */
     internal fun core(sentence: String): String {
         var t = sentence.trim().removePrefix("Sources:").trim()
-        Regex(""",\s+(?:sources|according|per\s|the team announced|[A-Z][\w.' ]{2,30}\s+announced|ESPN)""").find(t)?.let { t = t.substring(0, it.range.first) }
+        Regex(""",\s+(?:(?:league\s+|multiple\s+|team\s+|front[- ]office\s+)?sources|according|per\s|the team announced|[A-Z][\w.' ]{2,30}\s+announced|ESPN)""").find(t)?.let { t = t.substring(0, it.range.first) }
         return t.trim().trimEnd('.')
     }
 
     private val nameRun = Regex("""[A-Z][\p{L}'’.\-]*(?:\s+(?:[A-Z][\p{L}'’.\-]*|Jr\.|Sr\.|II|III|IV))*""")
     private val notNames = setOf("The", "A", "An", "Sources", "ESPN", "NBA")
 
+    /** "NBA All-Star Anthony Davis" -> "Anthony Davis" (titles / honours in front of the name are not part of it) */
+    private val titleWords = setOf("The", "NBA", "All-Star", "All-NBA", "All-Defensive", "All-League", "MVP", "Defensive", "Player", "Rookie", "Champion", "Former", "Veteran", "Longtime", "Star", "Superstar")
+    private fun stripTitle(n: String): String {
+        val w = n.removePrefix("The ").trim().split(Regex("\\s+")).toMutableList()
+        while (w.size > 2 && w.first() in titleWords) w.removeAt(0)
+        return w.joinToString(" ")
+    }
+
     /** player names in a phrase like "second-year wing Nique Clifford" or "Jalen Green and Josh Okogie" */
     internal fun names(segment: String): List<String> =
         nameRun.findAll(segment).map { it.value.trim().trimEnd('.').let { n -> if (n.endsWith("Jr") || n.endsWith("Sr")) "$n." else n } }
             .filter { it !in notNames && NewsGlossary.protect(it).teams.isEmpty() }
-            .map { it.removePrefix("The ").trim() }
+            .map { stripTitle(it) }
             .filter { it.isNotBlank() }.toList()
 
     private val words = mapOf("a" to 1, "an" to 1, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5)
@@ -76,13 +85,14 @@ object TradeParser {
         val year = Regex("""\b(20\d\d)\b""").find(t)?.groupValues?.get(1)?.toInt()
         val from = Regex("""\(from ([^)]+)\)""", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)?.let { NewsGlossary.protect(it).teams.firstOrNull() }
             ?: Regex("""\b20\d\d\s+(.+?)\s+(?:first|second)-round""").find(t)?.groupValues?.get(1)?.let { NewsGlossary.protect(it).teams.firstOrNull() }
-        val prot = "protected" in lower
+        val prot = "protected" in lower && "unprotected" !in lower
+        val unprot = "unprotected" in lower
         val count = Regex("""^(?:the\s+)?(a|an|one|two|three|four|five|\d+)\b""", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)?.lowercase()
             ?.let { words[it] ?: it.toIntOrNull() } ?: 1
         return when {
             "swap" in lower -> TradeAsset(AssetKind.SWAP, t, round = round, year = year, fromCode = from)
             round > 0 && ("pick" in lower || "selection" in lower || "rounder" in lower) ->
-                TradeAsset(AssetKind.PICK, t, round = round, count = count, year = year, fromCode = from, isProtected = prot)
+                TradeAsset(AssetKind.PICK, t, round = round, count = count, year = year, fromCode = from, isProtected = prot, isUnprotected = unprot)
             "cash" in lower -> TradeAsset(AssetKind.CASH, t)
             else -> names(t).firstOrNull()?.let { TradeAsset(AssetKind.PLAYER, t, name = it) } ?: TradeAsset(AssetKind.OTHER, t)
         }
@@ -128,6 +138,7 @@ object TradeHebrew {
         return buildString {
             append(head)
             if (a.isProtected) append(" מוגנת")
+            if (a.isUnprotected) append(" לא מוגנת")
             a.year?.let { append(" לשנת $it") }
             a.fromCode?.let { append(" (מ${TeamNames.he(it)})") }
         }
