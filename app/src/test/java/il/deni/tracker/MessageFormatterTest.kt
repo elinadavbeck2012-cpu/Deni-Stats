@@ -152,9 +152,9 @@ class MessageFormatterTest {
         val m = msg(deni(pts = 31, reb = 11, ast = 9, stl = 3, blk = 1), highs = Highs(careerMax, seasonMax, 20))
         assertEquals(true, m.contains(" _31 נקודות (שיא עונתי)_"))
         assertEquals(true, m.contains(" _11 ריבאונדים (שיא עונתי)_"))
-        // equal to the season high but below career high -> no mark
-        assertEquals(true, m.contains(" _9 אסיסטים_"))
-        assertEquals(true, m.contains(" _3 חטיפות_"))
+        // equal to the season high but below career high -> "tied the season high" (only from 3 up)
+        assertEquals(true, m.contains(" _9 אסיסטים (השווה שיא עונתי)_"))
+        assertEquals(true, m.contains(" _3 חטיפות (השווה שיא עונתי)_"))
         assertEquals(true, m.contains(" _חסימה_"))
     }
 

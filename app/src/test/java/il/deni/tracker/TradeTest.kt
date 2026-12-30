@@ -270,3 +270,13 @@ class DavisTradeLearnedTest {
         org.junit.Assert.assertEquals("הוויזארדס מעבירים את אנתוני דייויס בטרייד לווריורס תמורת דריימונד גרין, קריסטפס פורזינגיס, מוזס מודי ובחירת סיבוב ראשון לא מוגנת לשנת 2032", he)
     }
 }
+
+class SeasonHighTieTest {
+    @org.junit.Test fun tie() {
+        val m = il.deni.tracker.domain.MessageFormatter
+        val line = il.deni.tracker.domain.PlayerLine(name = "x", teamCode = "POR", minutes = 36, pts = 34)
+        val highs = il.deni.tracker.domain.Highs(il.deni.tracker.domain.StatMaxes(50, 20, 20, 5, 5), il.deni.tracker.domain.StatMaxes(34, 20, 20, 5, 5), 30)
+        val s = m.format("פורטלנד", "ברוקלין", 132, 118, 15, 18, line, highs)
+        org.junit.Assert.assertTrue(s, s.contains("34 נקודות (השווה שיא עונתי)"))
+    }
+}

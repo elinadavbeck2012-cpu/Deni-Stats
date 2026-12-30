@@ -5,6 +5,9 @@ class Release(val version: String, val date: String, val notes: List<String>)
 /** Version history shown in Settings. Newest first. Add an entry for every update. */
 object Changelog {
     val all: List<Release> = listOf(
+        Release("1.28", "31.12.2026", listOf(
+            "כשדני משווה שיא עונתי בנקודות/ריבאונדים/אסיסטים/חטיפות/חסימות, ההודעה כוללת בסוגריים ״(השווה שיא עונתי)״",
+        )),
         Release("1.27", "30.12.2026", listOf(
             "טרייד אנתוני דייויס: כינויים לפני השם (NBA All-Star…) כבר לא נכנסים לשם השחקן, ״league sources told ESPN…״ לא הופך לשחקן, בחירה ״unprotected״ נכתבת ״לא מוגנת״, ושמות: דריימונד גרין, מוזס מודי",
         )),

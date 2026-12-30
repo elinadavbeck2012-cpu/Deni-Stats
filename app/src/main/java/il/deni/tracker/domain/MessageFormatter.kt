@@ -12,6 +12,7 @@ object MessageFormatter {
     private const val RECORD_CAREER = " (שיא קריירה)"
     private const val RECORD_TIE = " (השוואת שיא קריירה)"
     private const val RECORD_SEASON = " (שיא עונתי)"
+    private const val RECORD_SEASON_TIE = " (השווה שיא עונתי)"
 
     /** Seasons highs are not marked during the first 5 games of the season. */
     private const val SEASON_HIGH_MIN_GAME = 6
@@ -138,6 +139,7 @@ object MessageFormatter {
         }
         h.season?.let { s ->
             if (h.seasonGameNumber >= SEASON_HIGH_MIN_GAME && value > sel(s)) return RECORD_SEASON
+            if (h.seasonGameNumber >= SEASON_HIGH_MIN_GAME && value == sel(s) && value >= 3) return RECORD_SEASON_TIE
         }
         return ""
     }
